@@ -108,5 +108,6 @@ end)
 aerospaceWatcher:start()
 
 require("dictation-router")
+kanataBridge = require("kanata").start()
 -- require("paperwm-setup").start(hyper)
 -- require("focus-follow-mouse")

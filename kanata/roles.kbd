@@ -1,0 +1,50 @@
+;; Shared dual-role behavior. Tap aliases come from the entry file.
+;; Names in comments are americano letters; Kanata names are physical QWERTY.
+;; a/p -> Ctrl, r/d -> Alt/Option, t/u -> Shift.
+;; Americano -> physical: a=a, p=;, r=s, d=l, t=f, u=j, l=e, i=i.
+;; l/i -> opposite-hand NAV. Space retains its independent Hyper/Meta action.
+;; Tap sends the original physical key so XKB/Ukelele still supplies the letter.
+;; A prior-idle guard prevents hold activation after recent typing. After a pause,
+;; an opposite-hand nested press+release activates hold before the timeout;
+;; rolling input that releases the role key first stays typing until timeout.
+;; Same-hand/unknown-hand input resolves as a tap. Tune all timers in settings.kbd.
+;; Already-output Ctrl/Alt/Meta bypasses tap/hold (Hyper+l remains a launcher).
+;; Enter NAV first, then its selector. Holding a modifier first preserves shortcuts.
+(defhands
+  (left  grv 1 2 3 4 5 q w e r t a s d f g z x c v b)
+  (right 6 7 8 9 0 - = y u i o p [ ] \ h j k l ; ' n m , . /)
+)
+
+(deftemplate dual-role (name tap hold hold-ms idle-ms)
+  (defalias $name
+    (switch
+      ;; Existing shortcuts, including Hyper+launcher letters, are immediate.
+      (lctl rctl lalt ralt lmet rmet) $tap break
+      () (tap-hold-opposite-hand-release $hold-ms $tap $hold
+           (timeout hold)
+           (same-hand tap)
+           (unknown-hand tap)
+           (tap-repress-timeout $letter-repress-ms)
+           (require-prior-idle $idle-ms)) break))
+)
+
+(t! dual-role hrm-a @tap-a lctl       $hrm-hold-ms $hrm-idle-ms)
+(t! dual-role hrm-p @tap-p lctl       $hrm-hold-ms $hrm-idle-ms)
+(t! dual-role hrm-r @tap-r lalt       $hrm-hold-ms $hrm-idle-ms)
+(t! dual-role hrm-d @tap-d lalt       $hrm-hold-ms $hrm-idle-ms)
+(t! dual-role hrm-t @tap-t $hrm-shift $hrm-hold-ms $hrm-idle-ms)
+(t! dual-role hrm-u @tap-u $hrm-shift $hrm-hold-ms $hrm-idle-ms)
+(t! dual-role nav-l @tap-l (layer-while-held nav-right) $nav-hold-ms $nav-idle-ms)
+(t! dual-role nav-i @tap-i (layer-while-held nav-left)  $nav-hold-ms $nav-idle-ms)
+
+;; Emit exact chords. Only physical Shift survives, not Shift inside future Hyper.
+(deftemplate direction (name plain shifted)
+  (defalias $name
+    (switch
+      ((or (input real lsft) (input real rsft))) $shifted break
+      () $plain break))
+)
+(t! direction pane-left  (unmod lctl left)  (unmod lctl lsft left))
+(t! direction pane-up    (unmod lctl up)    (unmod lctl lsft up))
+(t! direction pane-down  (unmod lctl down)  (unmod lctl lsft down))
+(t! direction pane-right (unmod lctl right) (unmod lctl lsft right))

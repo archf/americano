@@ -1,0 +1,40 @@
+;; Linux Space/Meta, Caps/Escape/Control, and americano dual-role keys.
+;; XKB still owns the character layout.
+;; deflayermap names are internal action maps, independent of XKB levels.
+;; No app-layer switcher/TCP service is needed for this Linux config.
+(defcfg
+  process-unmapped-keys yes
+  concurrent-tap-hold yes
+  delegate-to-first-layer yes
+  ;; Include standalone mice as well as keyboards for side-button remapping.
+  linux-device-detect-mode any
+)
+
+(include settings.kbd)
+
+(defsrc caps spc)
+(defalias
+  ;; Resolve Ctrl as soon as another key is pressed. No prior-idle guard:
+  ;; Caps must remain usable for Ctrl chords while typing.
+  caps (tap-hold-press 0 $linux-caps-hold-ms esc lctl)
+  space (tap-hold-release $space-repress-ms $space-hold-ms spc $space-action-linux
+          (require-prior-idle $space-idle-ms))
+  ;; Delay Escape until Fn has been released, avoiding an accidental Fn+Esc.
+  fn-escape (multi fn (tap-hold-press 0 $fn-alone-ms (macro 5 (unmod esc)) XX))
+  tap-a a tap-p ; tap-r s tap-d l tap-t f tap-u j tap-l e tap-i i
+  mouse-back (fork mbck pgup (lctl rctl))
+  mouse-forward (fork mfwd pgdn (lctl rctl))
+)
+
+(include roles.kbd)
+(t! direction os-left  (unmod lmet left)  (unmod lmet lsft left))
+(t! direction os-up    (unmod lmet up)    (unmod lmet lsft up))
+(t! direction os-down  (unmod lmet down)  (unmod lmet lsft down))
+(t! direction os-right (unmod lmet right) (unmod lmet lsft right))
+
+(deflayermap (base)
+  caps @caps spc @space fn @fn-escape
+  mbck @mouse-back mfwd @mouse-forward
+  a @hrm-a ; @hrm-p s @hrm-r l @hrm-d f @hrm-t j @hrm-u e @nav-l i @nav-i
+)
+(include nav.kbd)

@@ -1,7 +1,7 @@
 ---
 -- Context-aware dictation router
 --
--- Karabiner generates the OpenWhisper shortcut configured in KEYBIND:
+-- Kanata | Karabiner generates the shortcut in KEYBIND:
 --
 --     trigger DOWN
 --          ... held ...
@@ -43,13 +43,14 @@ local BROWSER_NAMES = {
 -- Configuration
 ----------------------------------------------------------------------
 
--- Input shortcut produced by Karabiner. Modifiers must match exactly:
+-- Input shortcut produced by the keyboard remapper. Modifiers match exactly:
 -- use {} for no modifiers or { "cmd" } for Cmd only.
 -- macOS adds an Fn flag to function keys; it is ignored unless listed.
 -- Supported modifiers: cmd, ctrl, alt, shift, fn.
 -- Karabiner maps physical Left Ctrl to F15 with a simple modification,
 -- then wraps F15 with a held Cmd in a complex modification. Caps Lock's
 -- Left Ctrl output never matches that F15-only wrapper.
+-- Kanata maps physical Left Ctrl and F15 directly to held Cmd+F15 instead.
 local KEYBIND = {
   key = "f15",
   mods = { "cmd" }, -- Cmd+F15, held until physical Left Ctrl is released
@@ -312,7 +313,7 @@ end
 -- Emit browser shortcut
 --
 -- setFlags() is intentional. The trigger modifiers are still held by
--- Karabiner, so we explicitly define the modifiers attached to the key.
+-- the keyboard remapper, so we explicitly define the key's modifiers.
 ----------------------------------------------------------------------
 
 local function postExactKeyEvent(key, flags, isDown, app)

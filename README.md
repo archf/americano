@@ -52,7 +52,19 @@ Run `make osx`.
 This will:
     - install the layout
     - install DefaultKeyBinding.Dict config
-    - install karabiner configuration
+    - install Kanata binary/config and Hammerspoon app-aware companion
+
+Kanata does not start automatically. For driver setup, permissions,
+keyboard-grabber switchover, Linux Space→Meta setup, and timing/Hyper knobs:
+see [Kanata setup](kanata/README.md).
+
+Until the Kanata switchover, the Karabiner `archf` profile includes Americano
+home-row modifiers: **a/p → Ctrl**, **r/d → Option**, **t/u → Shift**.
+It also mirrors Kanata's **hold l/i → opposite-hand navigation** while waiting
+for Kanata 1.13: Ctrl-arrows for panes; add Space or t/d for OS focus; Shift
+resizes panes or moves OS windows. Kanata uses the same HRM positions, with Alt
+instead of Option on Linux. See
+[home-row mapping and temporary Karabiner limits](kanata/README.md#home-row-modifiers).
 
 ## Gnome related configuration
 

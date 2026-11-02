@@ -1,0 +1,50 @@
+;; Shared settings for both entry files. Times are milliseconds; Kanata >= 1.12.
+;; Letter names in comments mean americano output, not physical QWERTY keycaps.
+;; Restart Kanata after changing these; validate first with make kanata-check.
+(defvar
+  ;; Linux only: recent input forces plain Space, avoiding typing modifiers.
+  space-idle-ms       150
+  ;; Held Space becomes space-action at this timeout. macOS Kanata also resolves
+  ;; hold immediately on any other key press, while the Karabiner Space2Hyper
+  ;; rule uses this value as its Hyper gate. Linux waits for a nested
+  ;; press+release after its idle gate passes, so releasing Space first remains
+  ;; a typing roll.
+  space-hold-ms       145
+  ;; Linux only: tap/repress within this window repeats Space, not its modifier.
+  space-repress-ms    200
+  ;; Fn is emitted immediately; Escape on release is cancelled by a chord or
+  ;; this timeout, matching Karabiner's modifier-alone default.
+  fn-alone-ms       1000
+  ;; macOS Caps emits Ctrl/Command immediately. Escape-on-release is suppressed
+  ;; after this time or another key/mouse-chord, even if Caps stays held.
+  control-alone-ms   1000
+  ;; macOS physical left Option emits Command immediately after the key swap.
+  ;; Mission Control-on-release is suppressed after this time or a chord.
+  command-alone-ms    500
+  ;; Linux Caps: another key press -> Ctrl; alone -> Escape. Maximum timeout
+  ;; keeps it chord-driven. An isolated hold beyond 65.535 seconds becomes Ctrl.
+  ;; No prior-idle gate: Caps must support Ctrl chords during fast typing.
+  linux-caps-hold-ms 65535
+
+  ;; Prior quiet time required before a/p/r/d/t/u can become modifiers.
+  ;; Recent typing forces the letter even if held beyond hrm-hold-ms.
+  hrm-idle-ms        120
+  ;; a/p -> Ctrl, r/d -> Alt/Option, t/u -> Shift.
+  ;; Opposite-hand press+release resolves hold early; same-hand input stays typing.
+  hrm-hold-ms        225
+  ;; Prior quiet time required before l/i can enter opposite-hand NAV.
+  nav-idle-ms        150
+  ;; l -> right-hand NAV; i -> left-hand NAV. Same release-aware rules as HRM.
+  nav-hold-ms        230
+  ;; Tap then re-press a role letter within this window -> repeat plain letter.
+  letter-repress-ms  180
+
+  ;; Both t/u holds emit left Shift on Linux/macOS, independent of Space.
+  hrm-shift lsft
+
+  ;; Linux Space hold: Super/Meta, after Space's own idle/hold gate above.
+  space-action-linux lmet
+  ;; macOS Space hold/chord: Command + right Option, with no idle/repress gate.
+  ;; For true Hyper, use (multi lctl lsft lalt lmet) instead.
+  space-action-macos (multi lmet ralt)
+)
