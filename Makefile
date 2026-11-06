@@ -185,6 +185,10 @@ osx: kanata ## Install layout, Kanata configuration, and Hammerspoon companion o
 hammerspoon:
 	@$(call link-config,$(CURDIR)/osx/hammerspoon,$(HOME)/.hammerspoon)
 
+.PHONY: hammerspoon-test
+hammerspoon-test: ## Run mocked run-or-raise/window-cycle tests without a GUI session.
+	@lua osx/hammerspoon/tests/window-cycle.lua
+
 HAMMERSPOON_SPOONS = PaperWM ActiveSpace WarpMouse Swipe
 
 .PHONY: hammerspoon-spoons

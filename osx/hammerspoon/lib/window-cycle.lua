@@ -8,6 +8,7 @@
 -- stay held step through the same snapshot. Releasing the modifiers ends the
 -- session and moves only the final window to the front of the MRU list, so
 -- the windows passed through keep their order.
+-- By default, visible windows come first, with MRU order within each group.
 
 local M = {}
 
@@ -29,17 +30,17 @@ end
 -- opts:
 --   modifiers  => hotkey modifiers; releasing any of them ends the session
 --   resolve    => fn(def, done): calls done(windows) with the candidate
---                 windows, tables with an `id` field; may be asynchronous.
+--                 windows, tables with `id` and `visible` fields; may be asynchronous.
 --                 Unranked windows keep the given order.
 --   focus      => fn(window, def)
---   group      => optional fn(window) -> number; lower groups come first,
---                 MRU order applies within a group
+--   prefer_visible_first => defaults to true; false ignores visibility for MRU
 --   focused_id => optional fn() -> id of the focused window; defaults to the
 --                 last id passed to observe_focus
 --   presorted  => resolve already returns MRU order (e.g. z-order); skip
 --                 the internal MRU list and grouping
 function M.new(opts)
   local self = {}
+  local prefer_visible_first = opts.prefer_visible_first ~= false
 
   local mru = {}
   local current_id = nil
@@ -95,7 +96,7 @@ function M.new(opts)
     for index, window in ipairs(windows) do
       items[index] = {
         window = window,
-        group = opts.group and opts.group(window) or 0,
+        group = prefer_visible_first and not window.visible and 1 or 0,
         rank = rank[window.id] or math.huge,
         position = index,
       }

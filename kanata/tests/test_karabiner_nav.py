@@ -15,8 +15,11 @@ class NavHarness:
 
     Conditions use a sequence-entry snapshot, as Karabiner does. Held transitions
     release initial `to` outputs before evaluating `to_if_held_down`, including
-    variable key_up_value resets. Native timing, key repeat, modifier restoration
-    and multi-device ordering still need hardware.
+    variable key_up_value resets. Delayed cancellation runs in manipulator order,
+    even after an earlier handler consumes the key. A non-modifier key-down
+    consumes sticky modifiers; explicit off events also clear them. Native
+    timing, key repeat, modifier restoration and multi-device ordering still
+    need hardware.
     """
 
     MODIFIERS = {
@@ -35,6 +38,7 @@ class NavHarness:
         self.rule = rule
         self.variables = {}
         self.modifiers = set()
+        self.sticky_modifiers = set()
         self.sessions = {}
         self.events = []
         self.now = 0
@@ -85,15 +89,28 @@ class NavHarness:
                     session["key_up_values"][variable["name"]] = variable[
                         "key_up_value"
                     ]
+            elif "sticky_modifier" in event:
+                for modifier, state in event["sticky_modifier"].items():
+                    if state == "on":
+                        self.sticky_modifiers.add(modifier)
+                        self.modifiers.add(modifier)
+                    elif state == "off":
+                        self.sticky_modifiers.discard(modifier)
+                        self.release_sticky_modifier(modifier)
+                    else:
+                        raise AssertionError(f"Unsupported sticky state: {state}")
             elif event.get("key_code") not in self.MODIFIERS:
                 self.events.append(
                     (
                         event["key_code"],
                         frozenset(
-                            session["modifiers"] | set(event.get("modifiers", []))
+                            session["modifiers"]
+                            | self.sticky_modifiers
+                            | set(event.get("modifiers", []))
                         ),
                     )
                 )
+                self.consume_sticky_modifiers()
             elif event.get("key_code") in self.MODIFIERS:
                 # Timed modifier events (e.g. Hyper posted by to_if_held_down)
                 # press those modifiers until the session's key is released.
@@ -103,20 +120,47 @@ class NavHarness:
             halted |= event.get("halt", False)
         return halted
 
+    def release_sticky_modifier(self, modifier):
+        if modifier not in self.sessions and not any(
+            modifier in s.get("held_modifiers", set()) for s in self.sessions.values()
+        ):
+            self.modifiers.discard(modifier)
+
+    def consume_sticky_modifiers(self):
+        for modifier in self.sticky_modifiers:
+            self.release_sticky_modifier(modifier)
+        self.sticky_modifiers.clear()
+
     def down(self, key):
         for session in list(self.sessions.values()):
             session["alone"] = False
             session["timer"] = False
-            delayed = session.pop("delayed", None)
-            if delayed:
-                session["halted"] |= self.run(
-                    delayed.get("to_if_canceled", []), session
-                )
-        manipulator = next(
-            (m for m in self.rule["manipulators"] if self.matches(m, key)), None
-        )
+        manipulator = None
+        for candidate in self.rule["manipulators"]:
+            for session in list(self.sessions.values()):
+                if session["rule"] is candidate:
+                    delayed = session.pop("delayed", None)
+                    if delayed:
+                        session["halted"] |= self.run(
+                            delayed.get("to_if_canceled", []), session
+                        )
+            if manipulator is None and self.matches(candidate, key):
+                manipulator = candidate
+                session = self.start_session(key, manipulator)
+                self.run(manipulator.get("to", []), session)
+                if "to_delayed_action" in manipulator:
+                    session["delayed"] = manipulator["to_delayed_action"]
+        if manipulator is None:
+            self.start_session(key, {})
+            if key not in self.MODIFIERS:
+                self.events.append((key, frozenset(self.modifiers)))
+                self.consume_sticky_modifiers()
+        if key in self.MODIFIERS:
+            self.modifiers.add(key)
+
+    def start_session(self, key, manipulator):
         session = {
-            "rule": manipulator or {},
+            "rule": manipulator,
             "start": self.now,
             "alone": True,
             "timer": True,
@@ -132,18 +176,13 @@ class NavHarness:
                 session["modifiers"].difference_update(
                     manipulator["from"].get("modifiers", {}).get("mandatory", [])
                 )
-            self.run(manipulator.get("to", []), session)
-            if "to_delayed_action" in manipulator:
-                session["delayed"] = manipulator["to_delayed_action"]
-        elif key not in self.MODIFIERS:
-            self.events.append((key, frozenset(self.modifiers)))
-        if key in self.MODIFIERS:
-            self.modifiers.add(key)
+        return session
 
     def release_outputs(self, session):
         self.variables.update(session["key_up_values"])
         session["key_up_values"].clear()
         self.modifiers.difference_update(session.pop("held_modifiers", set()))
+        self.modifiers.update(self.sticky_modifiers)
 
     def wait(self, milliseconds):
         self.now += milliseconds
@@ -176,6 +215,7 @@ class NavHarness:
         if not session["halted"]:
             self.run(manipulator.get("to_after_key_up", []), session)
         self.modifiers.discard(key)
+        self.modifiers.update(self.sticky_modifiers)
 
 
 class KarabinerNavTests(unittest.TestCase):

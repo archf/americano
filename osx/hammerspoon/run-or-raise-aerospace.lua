@@ -14,10 +14,9 @@ local window_cycle = require("lib.window-cycle")
 -- order; see lib/window-cycle.lua. A tap toggles between the two most recent
 -- windows; holding Hyper and pressing the key again steps further.
 --
--- Windows already visible in AeroSpace come first, then hidden ones. This
--- matters on a multi-monitor setup: focusing a window on a hidden workspace
--- makes AeroSpace show that workspace on its monitor, replacing the one
--- displayed there, so a tap never does that while a visible window exists.
+-- RUN_OR_RAISE_CONFIG.prefer_visible_first (in init.lua) defaults to true:
+-- visible workspaces come first, with MRU order within each group. False uses
+-- strict MRU, even when focusing a window replaces a monitor's visible workspace.
 
 -- APPS entries are either an application name or
 -- { name = "...", bundle_id = "..." }.
@@ -67,10 +66,7 @@ end
 
 local cycle = window_cycle.new({
   modifiers = hyper,
-
-  group = function(window)
-    return window.visible and 0 or 1
-  end,
+  prefer_visible_first = RUN_OR_RAISE_CONFIG and RUN_OR_RAISE_CONFIG.prefer_visible_first,
 
   resolve = function(def, done)
     local app = get_application(def)

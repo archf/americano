@@ -1,4 +1,5 @@
 import importlib.util
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -250,6 +251,7 @@ class KarabinerTests(unittest.TestCase):
     def assert_clean_space(self, harness):
         self.assertFalse(harness.sessions)
         self.assertFalse(harness.modifiers)
+        self.assertFalse(harness.sticky_modifiers)
         self.assertEqual(harness.variables, {"space_hyper_pressed": 0})
 
     def space_harness(self, rule=None):
@@ -261,17 +263,17 @@ class KarabinerTests(unittest.TestCase):
         return NavHarness(self.held_space_rule() if rule is None else rule)
 
     def space_hold_ms(self):
-        return int(
-            re.search(
-                r"^\s*space-hold-ms\s+(\d+)",
-                (ROOT / "kanata/settings.kbd").read_text(),
-                re.MULTILINE,
-            )[1]
+        space = next(
+            m
+            for m in self.held_space_rule()["manipulators"]
+            if m["from"].get("key_code") == "spacebar"
         )
+        return space["parameters"]["basic.to_if_held_down_threshold_milliseconds"]
 
-    def test_space_gate_structure_matches_kanata_hold_ms(self):
+    def test_space_gate_structure_keeps_local_timing_and_instant_tab(self):
         hold_ms = self.space_hold_ms()
         rule = self.held_space_rule()
+        HRM.validate_space_rule(rule)
         space = next(
             m for m in rule["manipulators"] if m["from"]["key_code"] == "spacebar"
         )
@@ -317,7 +319,16 @@ class KarabinerTests(unittest.TestCase):
             ],
         )
         reset = {"set_variable": {"name": "space_hyper_pressed", "value": 0}}
-        self.assertEqual(space["to_after_key_up"], [reset])
+        self.assertEqual(
+            space["to_after_key_up"],
+            [
+                {
+                    "sticky_modifier": {"right_command": "off"},
+                    "conditions": [HRM.make_condition(HRM.SPACE_VARIABLE, 2)],
+                },
+                reset,
+            ],
+        )
         self.assertEqual(
             space["to_if_alone"], [reset, {"halt": True, "key_code": "spacebar"}]
         )
@@ -325,8 +336,14 @@ class KarabinerTests(unittest.TestCase):
             space["to_delayed_action"],
             {
                 "to_if_canceled": [
-                    {"set_variable": {"name": "space_hyper_pressed", "value": 0}},
-                    {"key_code": "spacebar"},
+                    {
+                        **reset,
+                        "conditions": [HRM.make_condition(HRM.SPACE_VARIABLE)],
+                    },
+                    {
+                        "key_code": "spacebar",
+                        "conditions": [HRM.make_condition(HRM.SPACE_VARIABLE)],
+                    },
                 ],
                 "to_if_invoked": [],
             },
@@ -345,6 +362,54 @@ class KarabinerTests(unittest.TestCase):
             [{"type": "variable_if", "name": "space_hyper_pressed", "value": 1}],
         )
         self.assertEqual(tab["to"], [{"key_code": "tab"}])
+
+    def test_space_validator_rejects_gate_replay_release_and_priority_regressions(self):
+        rule = self.held_space_rule()
+        for timeout in [0, -1, True, "140"]:
+            broken = json.loads(json.dumps(rule))
+            space = broken["manipulators"][-1]
+            space["parameters"]["basic.to_if_held_down_threshold_milliseconds"] = (
+                timeout
+            )
+            with self.subTest(timeout=timeout):
+                with self.assertRaisesRegex(ValueError, "positive integer"):
+                    HRM.validate_space_rule(broken)
+        broken = json.loads(json.dumps(rule))
+        broken["manipulators"][-1]["parameters"][
+            "basic.to_delayed_action_delay_milliseconds"
+        ] += 1
+        with self.assertRaisesRegex(ValueError, "local hold gate"):
+            HRM.validate_space_rule(broken)
+        broken = json.loads(json.dumps(rule))
+        del broken["manipulators"][-1]["to_delayed_action"]["to_if_canceled"][0][
+            "conditions"
+        ]
+        with self.assertRaisesRegex(ValueError, "replay plain Space"):
+            HRM.validate_space_rule(broken)
+        broken = json.loads(json.dumps(rule))
+        broken["manipulators"][-1]["to_after_key_up"].pop(0)
+        with self.assertRaisesRegex(ValueError, "physical release"):
+            HRM.validate_space_rule(broken)
+        broken = json.loads(json.dumps(rule))
+        broken["manipulators"].insert(0, broken["manipulators"].pop())
+        with self.assertRaisesRegex(ValueError, "precede Space cancellation"):
+            HRM.validate_space_rule(broken)
+
+    def test_space_gate_can_be_tuned_without_changing_kanata(self):
+        tuned = json.loads(json.dumps(self.held_space_rule()))
+        for parameter in tuned["manipulators"][-1]["parameters"]:
+            tuned["manipulators"][-1]["parameters"][parameter] = 100
+        HRM.validate_space_rule(tuned)
+        h = self.space_harness(tuned)
+        h.down("spacebar")
+        h.wait(99)
+        self.assertFalse(h.modifiers)
+        h.wait(1)
+        h.down("j")
+        h.up("j")
+        h.up("spacebar")
+        self.assertEqual(h.events, [("j", frozenset({"right_option", "command"}))])
+        self.assert_clean_space(h)
 
     def test_space_gate_behavior_tap_roll_hold_and_leftover(self):
         # Harness labels only; real key order needs Karabiner-EventViewer.
@@ -403,7 +468,207 @@ class KarabinerTests(unittest.TestCase):
         self.assertEqual(h.events, [("j", frozenset())])
         self.assert_clean_space(h)
         with self.assertRaisesRegex(ValueError, "must only arm"):
-            HRM.validate_space_rule(broken, self.space_hold_ms())
+            HRM.validate_space_rule(broken)
+
+    def test_early_space_tab_is_immediate_and_holds_command_across_taps(self):
+        for delay in [0, 1, 30, self.space_hold_ms() - 1]:
+            for shift in [None, "left_shift", "right_shift"]:
+                for first, last in [("tab", "spacebar"), ("spacebar", "tab")]:
+                    with self.subTest(delay=delay, shift=shift, first=first):
+                        h = self.space_harness()
+                        if shift:
+                            h.down(shift)
+                        h.down("spacebar")
+                        h.wait(delay)
+                        h.down("tab")
+                        mods = {"right_command"} | ({shift} if shift else set())
+                        self.assertEqual(h.events, [("tab", frozenset(mods))])
+                        self.assertEqual(h.variables["space_hyper_pressed"], 2)
+                        h.up("tab")
+                        self.assertIn("right_command", h.modifiers)
+                        h.wait(self.space_hold_ms() + 1)
+                        self.assertNotIn("right_option", h.modifiers)
+                        for _ in range(2):
+                            h.down("tab")
+                            h.up("tab")
+                            self.assertIn("right_command", h.modifiers)
+                        h.down("tab")
+                        h.up(first)
+                        if first == "spacebar":
+                            self.assertNotIn("right_command", h.modifiers)
+                        h.up(last)
+                        if shift:
+                            h.up(shift)
+                        self.assertEqual(h.events, [("tab", frozenset(mods))] * 4)
+                        self.assert_clean_space(h)
+                        h.down("j")
+                        h.up("j")
+                        h.down("tab")
+                        h.up("tab")
+                        self.assertEqual(
+                            h.events[-2:],
+                            [("j", frozenset()), ("tab", frozenset())],
+                        )
+                        self.assert_clean_space(h)
+
+    def test_early_space_tab_keeps_command_when_shift_changes(self):
+        h = self.space_harness()
+        h.down("spacebar")
+        h.down("tab")
+        h.up("tab")
+        h.down("left_shift")
+        self.assertIn("right_command", h.modifiers)
+        h.down("tab")
+        h.up("tab")
+        h.up("left_shift")
+        self.assertIn("right_command", h.modifiers)
+        h.down("tab")
+        h.up("tab")
+        h.up("spacebar")
+        self.assertEqual(
+            h.events,
+            [
+                ("tab", frozenset({"right_command"})),
+                ("tab", frozenset({"right_command", "left_shift"})),
+                ("tab", frozenset({"right_command"})),
+            ],
+        )
+        self.assert_clean_space(h)
+
+    def test_space_release_does_not_release_physical_command(self):
+        for command in ["left_command", "right_command"]:
+            with self.subTest(command=command):
+                h = self.space_harness()
+                h.down(command)
+                h.down("spacebar")
+                h.down("tab")
+                h.up("tab")
+                h.up("spacebar")
+                self.assertIn(command, h.modifiers)
+                self.assertFalse(h.sticky_modifiers)
+                h.up(command)
+                self.assert_clean_space(h)
+
+    def test_typing_roll_disarms_early_tab_and_priority_is_required(self):
+        h = self.space_harness()
+        h.down("spacebar")
+        h.wait(30)
+        h.down("j")
+        h.up("j")
+        h.down("tab")
+        h.up("tab")
+        h.wait(self.space_hold_ms() + 1)
+        h.up("spacebar")
+        self.assertEqual(
+            h.events,
+            [
+                ("spacebar", frozenset()),
+                ("j", frozenset()),
+                ("tab", frozenset()),
+            ],
+        )
+        self.assert_clean_space(h)
+
+        broken = json.loads(json.dumps(self.held_space_rule()))
+        broken["manipulators"].insert(0, broken["manipulators"].pop())
+        h = self.space_harness(broken)
+        h.down("spacebar")
+        h.down("tab")
+        h.up("tab")
+        h.up("spacebar")
+        self.assertEqual(h.events, [("spacebar", frozenset()), ("tab", frozenset())])
+        self.assert_clean_space(h)
+
+    def test_early_tab_must_rearm_sticky_command_after_tab_consumes_it(self):
+        broken = json.loads(json.dumps(self.held_space_rule()))
+        fast = broken["manipulators"][1]
+        fast["to"][1], fast["to"][2] = fast["to"][2], fast["to"][1]
+        with self.assertRaisesRegex(ValueError, "Tab handlers"):
+            HRM.validate_space_rule(broken)
+        h = self.space_harness(broken)
+        h.down("spacebar")
+        h.down("tab")
+        h.up("tab")
+        self.assertFalse(h.sticky_modifiers)
+        self.assertNotIn("right_command", h.modifiers)
+        h.up("spacebar")
+        self.assert_clean_space(h)
+
+    def test_early_tab_dispatch_never_releases_command_between_taps(self):
+        # Model v16.3's event_sender and post_event_to_virtual_devices boundary:
+        # temporary to.modifiers are lazy; non-modifier events sync modifiers
+        # before applying their state change. Key-down consumes sticky flags.
+        class Dispatch:
+            def __init__(self):
+                self.modifiers = Counter()
+                self.sticky = set()
+                self.reported = set()
+                self.command_changes = []
+                self.tabs = []
+
+            def sync(self):
+                current = self.sticky | {
+                    key for key, count in self.modifiers.items() if count > 0
+                }
+                if ("right_command" in current) != ("right_command" in self.reported):
+                    self.command_changes.append("right_command" in current)
+                self.reported = current
+
+            def emit(self, event, down):
+                self.sync()
+                if down and "key_code" in event:
+                    self.tabs.append((event["key_code"], frozenset(self.reported)))
+                    self.sticky.clear()
+                elif down and "sticky_modifier" in event:
+                    for key, state in event["sticky_modifier"].items():
+                        if state == "on":
+                            self.sticky.add(key)
+                        else:
+                            self.sticky.discard(key)
+
+            def output(self, events, extra=False):
+                for index, event in enumerate(events):
+                    temporary = event.get("modifiers", [])
+                    self.modifiers.update(temporary)
+                    self.emit(event, True)
+                    if extra or index < len(events) - 1:
+                        self.emit(event, False)
+                    self.modifiers.subtract(temporary)
+
+            def shift(self, down):
+                self.modifiers["left_shift"] += 1 if down else -1
+                self.sync()
+
+        _, fast, repeat, space = self.held_space_rule()["manipulators"]
+        dispatch = Dispatch()
+        dispatch.output(fast["to"])
+        dispatch.emit(fast["to"][-1], False)  # Physical Tab release.
+        dispatch.shift(True)
+        dispatch.output(repeat["to"])
+        dispatch.emit(repeat["to"][-1], False)
+        dispatch.shift(False)
+        dispatch.output(repeat["to"])
+        dispatch.emit(repeat["to"][-1], False)
+        self.assertEqual(dispatch.command_changes, [True])
+        self.assertEqual(
+            dispatch.tabs,
+            [
+                ("tab", frozenset({"right_command"})),
+                ("tab", frozenset({"right_command", "left_shift"})),
+                ("tab", frozenset({"right_command"})),
+            ],
+        )
+        dispatch.output(space["to_after_key_up"], extra=True)
+        self.assertEqual(dispatch.command_changes, [True, False])
+
+        # Without Command on the sticky-on event, its pre-event sync closes
+        # the switcher between Tab and the new sticky state.
+        broken = json.loads(json.dumps(fast["to"]))
+        del broken[-1]["modifiers"]
+        dispatch = Dispatch()
+        dispatch.output(broken)
+        dispatch.emit(broken[-1], False)
+        self.assertEqual(dispatch.command_changes, [True, False, True])
 
     def test_held_space_tab_repeats_preserve_command_shift_and_release_order(self):
         for shift in [None, "left_shift", "right_shift"]:

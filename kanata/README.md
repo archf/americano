@@ -297,20 +297,35 @@ make karabiner-check
 
 Rule: [`osx/karabiner/karabiner.json`](../osx/karabiner/karabiner.json).
 
-- Hyper activates via `to_if_held_down` after `space-hold-ms` (145 ms), matching
-  Kanata's hold timeout; not immediate.
-- Space+Tab removes Option; Command stays down between Tabs until Space release.
-  Space-down variable scopes the Tab exception to Space chords.
-- Key within gate: cancels Hyper for that press; replays plain Space in either release order.
+- Hyper activates via `to_if_held_down` after the rule's local hold gate (140 ms);
+  Kanata's `space-hold-ms` is separate. Keep the rule's three timeouts equal.
+- Space+Tab before the gate activates Command immediately on Tab-down; no Space
+  replay. Each Tab sends Cmd+Tab, then re-arms sticky right Command (Tab consumes
+  sticky modifiers). Command stays down between Tab taps until Space release,
+  including when Shift is pressed or released to reverse cycling. Right Command
+  keeps this path separate from dictation's sticky left Command. Explicit Command
+  on both output events prevents a release while re-arming sticky Command.
+- Early-path Tabs are discrete taps; holding Tab does not auto-repeat. A different
+  non-modifier key consumes sticky Command; the next Tab re-arms it. The held-Hyper
+  Tab path retains normal key repeat.
+- Space+Tab after the gate removes Option from held Hyper; Command remains down
+  between Tabs until Space release. Shift reverses cycling on both paths.
+- Space-down variable: 0 = inactive/disarmed, 1 = pending/held Hyper,
+  2 = early-Tab Command. Tab handlers must precede the Space manipulator so an
+  early Tab selects state 2 before delayed cancellation checks for state 1.
+- Other key within gate: cancels Hyper for that press; replays plain Space in either release order.
 - Quick Space-only tap: Space. Hold past gate without chord: leaves nothing behind.
 - Holding past gate after early chord disarm cannot activate Hyper; release/repress Space.
-- Guard resets in `to_after_key_up` and before Space tap's `halt`.
+- `to_after_key_up` clears early-Tab sticky Command, then resets the guard;
+  Space tap resets the guard before `halt`.
   Do not add `key_up_value: 0` to the initial guard: Karabiner releases initial `to`
   outputs before evaluating `to_if_held_down`, clearing the guard and suppressing Hyper.
   Regression tests model this order.
-- `make karabiner-generate`/`make karabiner-check` fail on drift from `space-hold-ms`.
+- `make karabiner-generate`/`make karabiner-check` validate equal positive local
+  timeouts, held-only Hyper, typing replay, Tab handler priority, release cleanup.
   [`tests/test_karabiner.py`](tests/test_karabiner.py) covers taps, rolls, held chords,
-  leftovers, Tab exception. Verify real ordering in Karabiner-EventViewer.
+  early/repeated Tab, Shift changes, both release orders, leftovers. Verify real
+  ordering in Karabiner-EventViewer and the macOS app switcher.
 - Linux keeps prior-idle/repress guards and release-aware Space behavior;
   home-row/NAV guards unchanged.
 

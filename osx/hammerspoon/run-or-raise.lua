@@ -12,6 +12,8 @@ local windowLaunchNames = {
 }
 
 local window_cycle = require("lib.window-cycle")
+local prefer_visible_first = not RUN_OR_RAISE_CONFIG or RUN_OR_RAISE_CONFIG.prefer_visible_first ~= false
+local focus_events
 
 -- APPS entries are either an application name or
 -- { name = "...", bundle_id = "..." }.
@@ -47,12 +49,13 @@ local function zOrder()
 end
 
 -- Hyper+key cycles through the application's windows; see
--- lib/window-cycle.lua. Without AeroSpace the z-order is already
--- most-recently-used, so no focus tracking is needed. Windows on other Spaces
--- or minimized have no z-order and come last.
+-- lib/window-cycle.lua. Visible-first mode preserves the window server's
+-- z-order; minimized/hidden windows have no z-order and come last. Strict MRU
+-- tracks focus across Spaces instead. Configure the mode in init.lua.
 local cycle = window_cycle.new({
   modifiers = hyper,
-  presorted = true,
+  prefer_visible_first = prefer_visible_first,
+  presorted = prefer_visible_first,
 
   focused_id = function()
     local focusedWindow = hs.window.focusedWindow()
@@ -70,11 +73,14 @@ local cycle = window_cycle.new({
     local rank = zOrder()
     local windows = {}
 
-    for _, w in ipairs(app:allWindows()) do
-      if w:isStandard() then
+    -- allWindows() only sees current Spaces. The filter retains windows from
+    -- other Spaces too, so strict MRU can switch back to them.
+    for _, w in ipairs(focus_events and focus_events:getWindows() or app:allWindows()) do
+      if w:isStandard() and w:application():pid() == app:pid() then
         table.insert(windows, {
           id = w:id(),
           window = w,
+          visible = rank[w:id()] ~= nil,
           rank = rank[w:id()] or math.huge,
         })
       end
@@ -100,6 +106,22 @@ local cycle = window_cycle.new({
     window.window:focus()
   end,
 })
+
+if not prefer_visible_first then
+  -- Allow hidden/minimized windows and windows outside the current Space.
+  -- Keep the filter alive through the resolver and shutdown callback.
+  focus_events = hs.window.filter.new(true)
+  focus_events:subscribe(hs.window.filter.windowFocused, function(window)
+    cycle.observe_focus(window:id())
+  end)
+
+  local focusedWindow = hs.window.focusedWindow()
+  cycle.observe_focus(focusedWindow and focusedWindow:id())
+
+  hs.shutdownCallback = function()
+    focus_events:unsubscribeAll()
+  end
+end
 
 -- set up the binding for each key combo
 for key, def in pairs(APPS) do

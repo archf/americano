@@ -17,12 +17,10 @@ Unlike a lazy modifier alone, pending opposite-hand input can replay typing roll
 # - basic.simultaneous_threshold_milliseconds (50 in generate_rule below):
 #   maximum press gap for same-hand HRM pairs/triples. Raise it for easier
 #   modifier combinations; lower it to avoid capturing ordinary typing rolls.
-# - space-hold-ms (default 145): gate for the manually maintained Space2Hyper
-#   rule. generate/run_generator validates that the enabled Space2Hyper rule
-#   only activates Command+right Option Hyper through to_if_held_down after
-#   this timeout, replays plain Space when another key presses first, and
-#   keeps the Space+Tab app-switcher exception. Both make targets fail when
-#   the rule drifts; fix karabiner.json manually, then regenerate.
+# - Space2Hyper's three parameters in karabiner.json (currently 140): independent
+#   of Kanata's space-hold-ms. The validator requires equal positive timeouts,
+#   held-only Hyper, plain typing replay, and immediate Space+Tab with Command
+#   held until Space release. Tune this manually maintained rule in place.
 # hrm-idle-ms, nav-idle-ms and letter-repress-ms are Kanata-only guards; changing
 # them has no effect on these Karabiner rules. No other manually maintained
 # karabiner.json rules (Fn, simple modifications) are timed or validated here.
@@ -40,7 +38,7 @@ DIRECTORY = Path(__file__).resolve().parent
 DESCRIPTION = "Americano HRM: a/p Ctrl, r/d Option, t/u Shift (release-aware)"
 LEGACY_DESCRIPTION = "Americano HRM: a/p Ctrl, r/d Option, t/u Command (release-aware)"
 NAV_DESCRIPTION = "Americano NAV: hold l/i for panes, Space or t/d for OS focus"
-SPACE_DESCRIPTION = "Space2Hyper - 145ms held Hyper, plain overlap typing, Space+Tab"
+SPACE_DESCRIPTION = "Space2Hyper - held Hyper, plain overlap typing, instant Space+Tab"
 SPACE_MODIFIER = {
     "key_code": "right_option",
     "lazy": True,
@@ -618,14 +616,18 @@ def parse_hold_ms(settings: str, name: str) -> int:
     return int(match.group(1))
 
 
-def validate_space_rule(rule: dict, hold_ms: int) -> None:
-    """Keep the enabled Space2Hyper rule matched to Kanata's space-hold-ms gate.
+def validate_space_rule(rule: dict) -> None:
+    """Validate Space2Hyper's local gate, typing replay, and immediate Tab path.
 
     Hyper must activate only through to_if_held_down (the Oct 2026 regression
     posted it from immediate `to`), other-key overlaps must replay plain Space
     instead of arming Hyper for the rest of the hold, and the Space+Tab app
-    switcher exception must survive. Do not use key_up_value on the initial
-    guard: Karabiner releases `to` outputs before evaluating held events.
+    switcher exception must survive. State 2 owns sticky right Command for an
+    early Tab; its handler must precede Space's delayed cancellation and re-arm
+    sticky Command after each Tab consumes it. Explicit Command on both events
+    bridges modifier synchronization without closing the app switcher. Do not
+    use key_up_value on the initial guard: Karabiner releases `to` outputs before
+    evaluating held events.
     """
     if (
         rule.get("enabled", True) is not True
@@ -644,7 +646,11 @@ def validate_space_rule(rule: dict, hold_ms: int) -> None:
     )
     if space is None:
         raise ValueError("Space2Hyper needs one bare spacebar manipulator")
-    gate = hold_ms
+    gate = space.get("parameters", {}).get(
+        "basic.to_if_held_down_threshold_milliseconds"
+    )
+    if type(gate) is not int or gate <= 0:
+        raise ValueError("Space2Hyper gate must be a positive integer")
     expected = {
         "basic.to_delayed_action_delay_milliseconds": gate,
         "basic.to_if_alone_timeout_milliseconds": gate,
@@ -652,7 +658,7 @@ def validate_space_rule(rule: dict, hold_ms: int) -> None:
     }
     if space.get("parameters") != expected:
         raise ValueError(
-            "Space2Hyper gate must equal space-hold-ms exactly: "
+            "Space2Hyper timeouts must equal its local hold gate: "
             f"{space.get('parameters')} != {expected}"
         )
     if space.get("to") != [
@@ -673,38 +679,66 @@ def validate_space_rule(rule: dict, hold_ms: int) -> None:
         }
     ]:
         raise ValueError("Space2Hyper Hyper must come from gated to_if_held_down only")
-    reset = {"set_variable": {"name": SPACE_VARIABLE, "value": 0}}
-    if space.get("to_after_key_up") != [reset]:
+    reset = make_variable_event(SPACE_VARIABLE, 0)
+    armed = [make_condition(SPACE_VARIABLE)]
+    tab_active = [make_condition(SPACE_VARIABLE, 2)]
+    if space.get("to_after_key_up") != [
+        {"sticky_modifier": {"right_command": "off"}, "conditions": tab_active},
+        reset,
+    ]:
         raise ValueError("Space2Hyper must clear its guard on physical release")
     if space.get("to_if_alone") != [reset, {"halt": True, "key_code": "spacebar"}]:
         raise ValueError("Space2Hyper taps must clear the guard before halting")
     if space.get("to_delayed_action") != {
         "to_if_canceled": [
-            {"set_variable": {"name": SPACE_VARIABLE, "value": 0}},
-            {"key_code": "spacebar"},
+            make_variable_event(SPACE_VARIABLE, 0, conditions=armed),
+            make_key_event("spacebar", conditions=armed),
         ],
         "to_if_invoked": [],
     }:
         raise ValueError(
             "Space2Hyper overlaps must replay plain Space and disarm Hyper"
         )
-    tab = next(
-        (
-            m
-            for m in rule["manipulators"]
-            if m.get("type") == "basic" and m["from"].get("key_code") == "tab"
+    tabs = [
+        m
+        for m in rule["manipulators"]
+        if m.get("type") == "basic" and m["from"].get("key_code") == "tab"
+    ]
+    expected_tabs = [
+        make_basic_manipulator(
+            {
+                "key_code": "tab",
+                "modifiers": {"mandatory": ["right_option"], "optional": ["any"]},
+            },
+            armed,
+            to=[make_key_event("tab")],
         ),
-        None,
-    )
-    if (
-        tab is None
-        or tab.get("conditions")
-        != [{"type": "variable_if", "name": SPACE_VARIABLE, "value": 1}]
-        or tab["from"].get("modifiers", {}).get("mandatory") != ["right_option"]
-        or tab["from"].get("modifiers", {}).get("optional") != ["any"]
-        or tab.get("to") != [{"key_code": "tab"}]
-    ):
-        raise ValueError("Space2Hyper Tab exception must keep app switching intact")
+        make_basic_manipulator(
+            {"key_code": "tab", "modifiers": {"optional": ["any"]}},
+            armed,
+            to=[
+                make_variable_event(SPACE_VARIABLE, 2),
+                make_key_event("tab", modifiers=["right_command"]),
+                {
+                    "sticky_modifier": {"right_command": "on"},
+                    "modifiers": ["right_command"],
+                },
+            ],
+        ),
+        make_basic_manipulator(
+            {"key_code": "tab", "modifiers": {"optional": ["any"]}},
+            tab_active,
+            to=[
+                make_key_event("tab", modifiers=["right_command"]),
+                {
+                    "sticky_modifier": {"right_command": "on"},
+                    "modifiers": ["right_command"],
+                },
+            ],
+        ),
+    ]
+    if tabs != expected_tabs or rule["manipulators"] != [*tabs, space]:
+        raise ValueError("Space2Hyper Tab handlers must precede Space cancellation")
 
 
 def run_generator():
@@ -738,14 +772,13 @@ def run_generator():
     space_rules = [
         rule
         for rule in selected["complex_modifications"]["rules"]
-        if rule.get("enabled", True)
-        and rule["description"].startswith(SPACE_DESCRIPTION)
+        if rule.get("enabled", True) and rule["description"].startswith("Space2Hyper")
     ]
     if len(space_rules) != 1:
         raise ValueError(
             f"Expected exactly one enabled Space2Hyper rule, got {len(space_rules)}"
         )
-    validate_space_rule(space_rules[0], parse_hold_ms(settings, "space-hold-ms"))
+    validate_space_rule(space_rules[0])
     outputs = {
         DIRECTORY / "assets/complex_modifications/americano_home_row_mods.json": asset,
         DIRECTORY / "assets/complex_modifications/americano_navigation.json": (

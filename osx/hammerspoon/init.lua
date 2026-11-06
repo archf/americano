@@ -82,6 +82,11 @@ APPS = {
   -- ['\\'] = "Hammerspoon", -- opens the Hammerspoon console. useful
 }
 
+-- Shared by both run-or-raise backends. False uses MRU regardless of visibility.
+RUN_OR_RAISE_CONFIG = {
+  prefer_visible_first = false,
+}
+
 local aerospaceBundleID = "bobko.aerospace"
 
 local function aerospaceIsRunning()

@@ -5,8 +5,8 @@
   ;; Linux only: recent input forces plain Space, avoiding typing modifiers.
   space-idle-ms       150
   ;; Held Space becomes space-action at this timeout. macOS Kanata also resolves
-  ;; hold immediately on any other key press, while the Karabiner Space2Hyper
-  ;; rule uses this value as its Hyper gate. Linux waits for a nested
+  ;; hold immediately on any other key press. Karabiner Space2Hyper has a
+  ;; separate gate in its own rule. Linux waits for a nested
   ;; press+release after its idle gate passes, so releasing Space first remains
   ;; a typing roll.
   space-hold-ms       145

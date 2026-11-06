@@ -67200,7 +67200,7 @@
                         ]
                     },
                     {
-                        "description": "Space2Hyper - 145ms held Hyper, plain overlap typing, Space+Tab",
+                        "description": "Space2Hyper - held Hyper, plain overlap typing, instant Space+Tab",
                         "manipulators": [
                             {
                                 "conditions": [
@@ -67221,14 +67221,62 @@
                                 "type": "basic"
                             },
                             {
+                                "conditions": [
+                                    {
+                                        "name": "space_hyper_pressed",
+                                        "type": "variable_if",
+                                        "value": 1
+                                    }
+                                ],
+                                "from": {
+                                    "key_code": "tab",
+                                    "modifiers": { "optional": ["any"] }
+                                },
+                                "to": [
+                                    {
+                                        "set_variable": {
+                                            "name": "space_hyper_pressed",
+                                            "value": 2
+                                        }
+                                    },
+                                    { "key_code": "tab", "modifiers": ["right_command"] },
+                                    {
+                                        "modifiers": ["right_command"],
+                                        "sticky_modifier": { "right_command": "on" }
+                                    }
+                                ],
+                                "type": "basic"
+                            },
+                            {
+                                "conditions": [
+                                    {
+                                        "name": "space_hyper_pressed",
+                                        "type": "variable_if",
+                                        "value": 2
+                                    }
+                                ],
+                                "from": {
+                                    "key_code": "tab",
+                                    "modifiers": { "optional": ["any"] }
+                                },
+                                "to": [
+                                    { "key_code": "tab", "modifiers": ["right_command"] },
+                                    {
+                                        "modifiers": ["right_command"],
+                                        "sticky_modifier": { "right_command": "on" }
+                                    }
+                                ],
+                                "type": "basic"
+                            },
+                            {
                                 "from": {
                                     "key_code": "spacebar",
                                     "modifiers": { "optional": ["any"] }
                                 },
                                 "parameters": {
-                                    "basic.to_delayed_action_delay_milliseconds": 145,
-                                    "basic.to_if_alone_timeout_milliseconds": 145,
-                                    "basic.to_if_held_down_threshold_milliseconds": 145
+                                    "basic.to_delayed_action_delay_milliseconds": 140,
+                                    "basic.to_if_alone_timeout_milliseconds": 140,
+                                    "basic.to_if_held_down_threshold_milliseconds": 140
                                 },
                                 "to": [
                                     {
@@ -67240,6 +67288,16 @@
                                 ],
                                 "to_after_key_up": [
                                     {
+                                        "conditions": [
+                                            {
+                                                "name": "space_hyper_pressed",
+                                                "type": "variable_if",
+                                                "value": 2
+                                            }
+                                        ],
+                                        "sticky_modifier": { "right_command": "off" }
+                                    },
+                                    {
                                         "set_variable": {
                                             "name": "space_hyper_pressed",
                                             "value": 0
@@ -67249,12 +67307,28 @@
                                 "to_delayed_action": {
                                     "to_if_canceled": [
                                         {
+                                            "conditions": [
+                                                {
+                                                    "name": "space_hyper_pressed",
+                                                    "type": "variable_if",
+                                                    "value": 1
+                                                }
+                                            ],
                                             "set_variable": {
                                                 "name": "space_hyper_pressed",
                                                 "value": 0
                                             }
                                         },
-                                        { "key_code": "spacebar" }
+                                        {
+                                            "conditions": [
+                                                {
+                                                    "name": "space_hyper_pressed",
+                                                    "type": "variable_if",
+                                                    "value": 1
+                                                }
+                                            ],
+                                            "key_code": "spacebar"
+                                        }
                                     ],
                                     "to_if_invoked": []
                                 },
