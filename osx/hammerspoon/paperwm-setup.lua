@@ -1,7 +1,7 @@
 ---
 -- PaperWM tiling window manager with ActiveSpace, WarpMouse and Swipe add-ons.
 --
--- Spoons are installed in ./Spoons by `make hammerspoon-spoons`.
+-- Spoons are installed in ./Spoons by `make -C osx/hammerspoon spoons`.
 --
 -- NOTE: this file must not be named paperwm.lua. macOS is case-insensitive, so
 -- require("PaperWM") inside hs.loadSpoon would resolve to this file instead of
@@ -20,7 +20,7 @@ local M = {}
 local function load(name)
   local ok, result = pcall(hs.loadSpoon, name)
   if not ok or not result then
-    hs.alert.show(name .. ".spoon missing: run `make hammerspoon-spoons`")
+    hs.alert.show(name .. ".spoon missing: run `make -C osx/hammerspoon spoons`")
     return nil
   end
   return result

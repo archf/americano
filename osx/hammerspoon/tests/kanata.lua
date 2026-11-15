@@ -1,4 +1,5 @@
 -- Minimal hs mocks exercise routing and socket lifecycle without a GUI session.
+local root = (debug.getinfo(1, "S").source:sub(2):match("^(.*)/") or ".") .. "/.."
 local sockets, timers, watchers, taps = {}, {}, {}, {}
 local frontmost = nil
 local json = {}
@@ -75,7 +76,7 @@ function hs.socket.new()
   return socket
 end
 
-local M = dofile("osx/hammerspoon/kanata.lua")
+local M = dofile(root .. "/kanata.lua")
 assert(M.layerForApp(nil) == "base")
 for bundle, layer in pairs({
   ["com.google.Chrome"] = "browser", ["org.mozilla.firefox"] = "browser",

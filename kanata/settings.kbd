@@ -1,6 +1,6 @@
 ;; Shared settings for both entry files. Times are milliseconds; Kanata >= 1.12.
 ;; Letter names in comments mean americano output, not physical QWERTY keycaps.
-;; Restart Kanata after changing these; validate first with make kanata-check.
+;; Restart Kanata after changing these; validate first with make -C kanata check.
 (defvar
   ;; Linux only: recent input forces plain Space, avoiding typing modifiers.
   space-idle-ms       150

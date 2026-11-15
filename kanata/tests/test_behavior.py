@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+KANATA = Path(__file__).resolve().parents[1]
 SIMULATOR = os.environ.get("KANATA_SIMULATOR")
 
 
@@ -21,7 +21,7 @@ class BehaviorTests(unittest.TestCase):
                 [
                     SIMULATOR,
                     "-c",
-                    str(ROOT / "kanata" / f"{platform}.kbd"),
+                    str(KANATA / f"{platform}.kbd"),
                     "-s",
                     str(sim),
                 ],

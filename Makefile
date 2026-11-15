@@ -61,31 +61,31 @@ install-interception: interception-deps interception-space2meta ## Install inter
 	sudo systemctl enable --now udevmon.service
 	sudo systemctl status udevmon.service
 
-# Shared inline recipe: idempotent symlink, including dangling-link backup safety.
-define link-config
-set -eu; source_dir="$(1)"; destination="$(2)"; \
-if [ -L "$$destination" ] && [ "$$(readlink "$$destination")" = "$$source_dir" ]; then exit 0; fi; \
-mkdir -p "$${destination%/*}"; \
-if [ -e "$$destination" ] || [ -L "$$destination" ]; then \
-  if [ -e "$$destination.bak" ] || [ -L "$$destination.bak" ]; then \
-    printf 'Refusing to overwrite %s.bak; move that backup before retrying.\n' "$$destination" >&2; exit 1; \
-  fi; \
-  mv "$$destination" "$$destination.bak"; \
-fi; \
-ln -s "$$source_dir" "$$destination"
-endef
+##@ Kanata
 
-include $(MAKEFILE_DIR)kanata/Makefile
+.PHONY: kanata-install kanata-uninstall
+kanata-install: ## Install Kanata binary and config (does not start remapping).
+	@$(MAKE) -C "$(MAKEFILE_DIR)kanata" install
+
+kanata-uninstall: ## Remove Kanata binary/user service and restore config backup.
+	@$(MAKE) -C "$(MAKEFILE_DIR)kanata" uninstall
+
+##@ Hammerspoon
+
+.PHONY: hammerspoon-install hammerspoon-uninstall
+hammerspoon-install: ## Link Hammerspoon config; preserve existing config as .bak.
+	@$(MAKE) -C "$(MAKEFILE_DIR)osx/hammerspoon" install
+
+hammerspoon-uninstall: ## Remove Hammerspoon config link and restore config backup.
+	@$(MAKE) -C "$(MAKEFILE_DIR)osx/hammerspoon" uninstall
 
 ##@ MacOS
 
 .PHONY: osx
-osx: kanata ## Install layout, Kanata configuration, and Hammerspoon companion on macOS.
+osx: kanata-install hammerspoon-install ## Install layout, Kanata configuration, and Hammerspoon companion on macOS.
 	mkdir -p ~/Library/KeyBindings
 	cp osx/DefaultKeyBinding.Dict ~/Library/KeyBindings/DefaultKeyBinding.Dict
 	sudo rsync -r osx/americano.bundle ~/Library/Keyboard\ Layouts
-
-include $(MAKEFILE_DIR)osx/hammerspoon/Makefile
 
 # Karabiner-Elements will fail to detect configuration file changes and reload
 # the configuration if karabiner.json is a symbolic link

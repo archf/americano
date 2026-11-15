@@ -6,8 +6,8 @@ import unittest
 
 try:
     from test_karabiner import HRM, ROOT  # noqa: F401
-except ImportError:  # dotted "unittest kanata.tests..." layout
-    from kanata.tests.test_karabiner import HRM, ROOT  # noqa: F401
+except ImportError:  # dotted "unittest osx.karabiner.tests..." layout
+    from osx.karabiner.tests.test_karabiner import HRM, ROOT  # noqa: F401
 
 
 class NavHarness:

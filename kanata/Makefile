@@ -1,4 +1,5 @@
-##@ Kanata
+KANATA_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+include $(KANATA_DIR)/../make/common.mk
 
 # Upgrade these together after reviewing the Kanata release's macOS notes.
 KANATA_VERSION ?= v1.12.0
@@ -18,31 +19,46 @@ KANATA_PLATFORM := linux
 KANATA_ARGS :=
 endif
 
-.PHONY: kanata kanata-bin kanata-config kanata-check kanata-driver-check kanata-run kanata-test kanata-linux-permissions kanata-service
-kanata: kanata-bin kanata-config ## Install Kanata binary and config (does not start remapping).
+.PHONY: install uninstall bin config check driver-check run test linux-permissions service
+install: bin config ## Install Kanata binary and config (does not start remapping).
 ifeq ($(KANATA_PLATFORM),macos)
-kanata: hammerspoon
-kanata-bin: kanata-driver-check
+bin: driver-check
 else
-kanata: kanata-linux-permissions
+install: linux-permissions
 endif
 
-kanata-bin: ## Install checksum-verified GitHub release; commands use Kanata from PATH.
-	@bash kanata/install.sh "$(KANATA_VERSION)" "$(KANATA_INSTALL_DIR)/kanata" "$(KANATA_PLATFORM)"
+uninstall: ## Remove Kanata binary/user service and restore config backup.
+	@set -eu; unit="$(KANATA_SERVICE_DIR)/kanata.service"; \
+	if [ "$(KANATA_PLATFORM)" = linux ] && { [ -e "$$unit" ] || [ -L "$$unit" ]; }; then \
+	  systemctl --user disable --now kanata.service; \
+	  rm -f -- "$$unit"; \
+	  systemctl --user daemon-reload; \
+	fi; \
+	binary="$(KANATA_INSTALL_DIR)/kanata"; \
+	if [ -w "$(KANATA_INSTALL_DIR)" ]; then \
+	  rm -f -- "$$binary"; \
+	elif [ -e "$$binary" ] || [ -L "$$binary" ]; then \
+	  sudo rm -f -- "$$binary"; \
+	fi
+	@$(call unlink-config,$(KANATA_DIR),$(KANATA_CONFIG_HOME))
+	@echo 'Drivers and shared Linux input/uinput permissions, udev rules, and module setup were not removed.'
 
-kanata-config: ## Symlink Kanata config; preserve existing config as .bak.
-	@$(call link-config,$(CURDIR)/kanata,$(KANATA_CONFIG_HOME))
+bin: ## Install checksum-verified GitHub release; commands use Kanata from PATH.
+	@bash "$(KANATA_DIR)/install.sh" "$(KANATA_VERSION)" "$(KANATA_INSTALL_DIR)/kanata" "$(KANATA_PLATFORM)"
 
-kanata-driver-check: ## Require matching installed/active VirtualHIDDevice driver on macOS.
+config: ## Symlink Kanata config; preserve existing config as .bak.
+	@$(call link-config,$(KANATA_DIR),$(KANATA_CONFIG_HOME))
+
+driver-check: ## Require matching installed/active VirtualHIDDevice driver on macOS.
 ifeq ($(KANATA_PLATFORM),macos)
-	@bash kanata/check-driver.sh "$(KANATA_DRIVER_VERSION)"
+	@bash "$(KANATA_DIR)/check-driver.sh" "$(KANATA_DRIVER_VERSION)"
 endif
 
-kanata-check: ## Validate both Kanata configs without grabbing devices.
-	@"$(KANATA_BIN)" --check --cfg "$(CURDIR)/kanata/linux.kbd"
-	@"$(KANATA_BIN)" --check --cfg "$(CURDIR)/kanata/macos.kbd"
+check: ## Validate both Kanata configs without grabbing devices.
+	@"$(KANATA_BIN)" --check --cfg "$(KANATA_DIR)/linux.kbd"
+	@"$(KANATA_BIN)" --check --cfg "$(KANATA_DIR)/macos.kbd"
 
-kanata-run: kanata-check kanata-config kanata-driver-check ## Run foreground; Linux runs as current user after permission setup.
+run: check config driver-check ## Run foreground; Linux runs as current user after permission setup.
 ifeq ($(KANATA_PLATFORM),macos)
 	@set -eu; binary=$$(command -v "$(KANATA_BIN)"); sudo "$$binary" --no-wait --cfg "$(KANATA_CONFIG_HOME)/macos.kbd" $(KANATA_ARGS)
 else
@@ -51,7 +67,7 @@ endif
 
 # input/uinput membership allows reading raw keystrokes and injecting input.
 # This is one-time privileged setup, not a privileged Kanata process.
-kanata-linux-permissions: ## Prepare input/uinput groups and persistent device access; log out/in afterward.
+linux-permissions: ## Prepare input/uinput groups and persistent device access; log out/in afterward.
 ifeq ($(KANATA_PLATFORM),linux)
 	@getent group input >/dev/null || sudo groupadd --system input
 	@getent group uinput >/dev/null || sudo groupadd --system uinput
@@ -66,33 +82,17 @@ else
 	@echo 'Linux permission setup is not available on macOS.' >&2; exit 1
 endif
 
-# Opt-in unit installation only. No enabling/starting, no app-layer switcher.
-kanata-service: ## Install Linux systemd user unit; enable/start manually after hardware testing.
+# Opt-in service setup. No app-layer switcher.
+service: ## Install, enable, and start Linux systemd user unit.
 ifeq ($(KANATA_PLATFORM),linux)
-kanata-service: kanata-config
-	@set -eu; binary=$$(command -v "$(KANATA_BIN)"); \
-	unit="$(KANATA_SERVICE_DIR)/kanata.service"; \
-	mkdir -p "$(KANATA_SERVICE_DIR)"; \
-	tmp=$$(mktemp "$${TMPDIR:-/tmp}/kanata-service.XXXXXXXX"); trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
-	printf '%s\n' '[Unit]' 'Description=Kanata keyboard remapper' \
-	  'Documentation=https://github.com/jtroo/kanata' '' '[Service]' 'Type=simple' \
-	  "ExecStart=\"$$binary\" --no-wait --cfg \"$(KANATA_CONFIG_HOME)/linux.kbd\"" \
-	  'Restart=on-failure' 'RestartSec=3' '' '[Install]' 'WantedBy=default.target' > "$$tmp"; \
-	if ! cmp -s "$$tmp" "$$unit"; then \
-	  if [ -e "$$unit" ] || [ -L "$$unit" ]; then \
-	    if [ -e "$$unit.bak" ] || [ -L "$$unit.bak" ]; then \
-	      printf 'Refusing to overwrite %s.bak.\n' "$$unit" >&2; exit 1; \
-	    fi; \
-	    mv "$$unit" "$$unit.bak"; \
-	  fi; \
-	  install -m 644 "$$tmp" "$$unit"; \
-	fi
+service: config
+	@mkdir -p "$(KANATA_SERVICE_DIR)"
+	install -m 644 "$(KANATA_DIR)/kanata.service" "$(KANATA_SERVICE_DIR)/kanata.service"
 	systemctl --user daemon-reload
-	@echo 'Unit installed, not started. After testing: systemctl --user enable --now kanata.service'
+	systemctl --user enable --now kanata.service
 else
 	@echo 'The Kanata user service requires Linux/systemd.' >&2; exit 1
 endif
 
-kanata-test: ## Run installer/link and Hammerspoon tests; optional KANATA_SIMULATOR behavioral tests.
-	@python3 -m unittest discover -s kanata/tests -p 'test_*.py'
-	@lua kanata/tests/hammerspoon.lua
+test: ## Run Kanata setup tests; optional KANATA_SIMULATOR behavioral tests.
+	@python3 -m unittest discover -s "$(KANATA_DIR)/tests" -p 'test_*.py'

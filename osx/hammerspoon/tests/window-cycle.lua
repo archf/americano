@@ -1,5 +1,6 @@
 -- Mocked cycling and backend tests; no Hammerspoon/GUI session required.
-package.path = "osx/hammerspoon/?.lua;" .. package.path
+local root = (debug.getinfo(1, "S").source:sub(2):match("^(.*)/") or ".") .. "/.."
+package.path = root .. "/?.lua;" .. package.path
 
 local now, focused_id = 0, nil
 local taps, bindings, focused, filters = {}, {}, {}, {}
@@ -198,7 +199,7 @@ APPS = { T = def }
 
 RUN_OR_RAISE_CONFIG = { prefer_visible_first = true }
 focused_id, focused = 99, {}
-dofile("osx/hammerspoon/run-or-raise.lua")
+dofile(root .. "/run-or-raise.lua")
 assert(#filters == 0)
 for _ = 1, 3 do bindings.T() end
 equal(focused, { 1, 3, 2 })
@@ -206,7 +207,7 @@ taps[#taps].callback({ getFlags = function() return {} end })
 
 RUN_OR_RAISE_CONFIG = { prefer_visible_first = false }
 focused_id, focused = 99, {}
-dofile("osx/hammerspoon/run-or-raise.lua")
+dofile(root .. "/run-or-raise.lua")
 local filter = filters[#filters]
 filter.callback(native_windows[1])
 filter.callback(native_windows[4]) -- Not returned by app:allWindows().
@@ -239,7 +240,7 @@ package.loaded["lib.aerospace"] = {
 for _, preference in ipairs({ true, false }) do
   RUN_OR_RAISE_CONFIG = { prefer_visible_first = preference }
   focused, stopped = {}, false
-  dofile("osx/hammerspoon/run-or-raise-aerospace.lua")
+  dofile(root .. "/run-or-raise-aerospace.lua")
   for _, id in ipairs({ 4, 3, 1, 2, 99 }) do
     aerospace_callback({ _event = "focus-changed", windowId = id })
   end

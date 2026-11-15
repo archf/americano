@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "home_row_mods", ROOT / "osx/karabiner/generate_home_row_mods.py"
 )
@@ -258,7 +258,7 @@ class KarabinerTests(unittest.TestCase):
         try:
             from test_karabiner_nav import NavHarness  # unittest discover layout
         except ImportError:
-            from kanata.tests.test_karabiner_nav import NavHarness
+            from osx.karabiner.tests.test_karabiner_nav import NavHarness
 
         return NavHarness(self.held_space_rule() if rule is None else rule)
 

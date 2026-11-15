@@ -58,6 +58,27 @@ Kanata does not start automatically. For driver setup, permissions,
 keyboard-grabber switchover, Linux Space→Meta setup, and timing/Hyper knobs:
 see [Kanata setup](kanata/README.md).
 
+Top-level component commands are `make kanata-install`, `make kanata-uninstall`,
+`make hammerspoon-install`, and `make hammerspoon-uninstall`.
+Maintenance commands live in standalone Makefiles: `make -C kanata help` and
+`make -C osx/hammerspoon help`. Kanata and Hammerspoon install independently;
+`make osx` installs both.
+See [Hammerspoon setup](osx/hammerspoon/README.md) for its config, Spoons, and
+optional Kanata bridge.
+
+Component tests run independently:
+
+```sh
+make -C kanata test
+make -C osx/hammerspoon test
+python3 -m unittest discover -s osx/karabiner/tests -p 'test_*.py'
+python3 -m unittest discover -s tests -p 'test_*.py'
+```
+
+Root tests verify install/uninstall dispatch and component isolation. The generic
+`make/common.mk` supplies shared help/link safety; neither component includes or
+invokes the root Makefile or another component's Makefile.
+
 Until the Kanata switchover, the Karabiner `archf` profile includes Americano
 home-row modifiers: **a/p → Ctrl**, **r/d → Option**, **t/u → Shift**.
 It also mirrors Kanata's **hold l/i → opposite-hand navigation** while waiting

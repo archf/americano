@@ -6,19 +6,44 @@ Kanata does not replace character layouts.
 ## Install
 
 ```sh
-make kanata
-make kanata-check
+make kanata-install
+make -C kanata check
 ```
 
-`make kanata`:
+`make kanata-install` (or `make -C kanata install`):
 
 - Downloads **v1.12.0** with `gh release download`; verifies the release's SHA-256 checksum.
 - Installs the binary with command execution disabled at `/usr/local/bin/kanata`.
 - Links this directory to `${XDG_CONFIG_HOME:-$HOME/.config}/kanata`;
   moves existing config to `.bak` without overwriting backups.
-- On macOS, also links Hammerspoon config; preserves existing directories as
-  `.hammerspoon.bak`.
 - Starts nothing; leaves Karabiner config untouched.
+
+Only `kanata-install` and `kanata-uninstall` are exposed at the root.
+Use `make -C kanata help` for maintenance. Installation and tests do not require
+Hammerspoon or Karabiner configuration. macOS still requires the VirtualHIDDevice
+driver described below.
+
+### Uninstall
+
+```sh
+make kanata-uninstall
+```
+
+Stop foreground Kanata first. Kanata uninstall removes the executable at
+`KANATA_INSTALL_DIR/kanata` (sudo only if needed), disables/stops and removes the
+Linux user unit at `KANATA_SERVICE_DIR/kanata.service`, and removes the config
+link. It restores `.bak` configs only when undoing links to this checkout.
+Replaced configs and orphaned config backups stay untouched. Binary and service
+paths are treated as managed output: replacements at those paths are removed
+without content checks; binary symlinks are removed without deleting their targets.
+Missing files are a no-op. Service-stop failures abort cleanup before deleting
+the unit, binary, or config link. No service backups are created or restored;
+existing `kanata.service.bak` files stay untouched.
+Use the same install/config/service directory overrides as installation.
+
+Drivers, Linux groups/memberships, udev rules, and module setup remain because
+other remappers may share them. **Security:** Raw-input read/injection privileges
+remain after uninstall. Revoke them separately if no longer needed.
 
 ### Requirements and overrides
 
@@ -37,15 +62,15 @@ make kanata-check
   Driver version means **Karabiner-DriverKit-VirtualHIDDevice package**, not
   Karabiner-Elements.
 - macOS install/foreground startup checks installed manager/daemon versions and
-  extension activation/enabling. `make kanata-driver-check` checks separately;
+  extension activation/enabling. `make -C kanata driver-check` checks separately;
   never changes drivers.
 - Before upgrading both pins, review release notes and rerun behavior tests:
   minor Kanata releases can change timing and driver protocols.
 
 ## Linux
 
-Uses evdev/uinput under X11 and Wayland. `make kanata` includes one-time
-`kanata-linux-permissions` setup ([upstream guide](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-linux.md)):
+Uses evdev/uinput under X11 and Wayland. `make kanata-install` includes one-time
+`make -C kanata linux-permissions` setup ([upstream guide](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-linux.md)):
 
 - Creates missing `input`/`uinput` groups; adds the login user without replacing
   memberships or deleting groups. Override `KANATA_USER` for another account.
@@ -58,23 +83,40 @@ untrusted programs. No world-writeable permissions are used.
 
 1. Log out and back in after setup. Restart the user systemd manager if lingering kept old groups.
 2. Stop `udevmon`/interception or any remapper owning the same keyboard.
-3. Run `make kanata-run`; stop with Ctrl+C.
+3. Run `make -C kanata run`; stop with Ctrl+C. Stop the user service first if
+   already running: `systemctl --user stop kanata.service`.
 
 ### Optional user service
 
-After foreground/hardware testing:
+To install, enable, and start the service after binary/permission setup:
 
 ```sh
-make kanata-service
-systemctl --user enable --now kanata.service
+make -C kanata service
 systemctl --user status kanata.service
 journalctl --user -u kanata.service
 ```
 
-- `make kanata-service` only installs the unit and reloads systemd; does **not** enable/start it.
-- Unit resolves `KANATA_BIN` through PATH at install time; uses `KANATA_CONFIG_HOME`.
+- `make -C kanata service` installs the unit, reloads systemd, then runs
+  `systemctl --user enable --now kanata.service`. Command failures fail Make.
+- `make install` does not call `service` or start remapping. Run `service` as
+  your user, not `sudo make`, so it uses your user manager. Stop competing
+  remappers before starting it.
+- Copies checked-in [`kanata.service`](kanata.service) unchanged; overwrites an
+  existing unit without creating a `.bak`. Save custom units separately first.
+- Unit uses `/usr/local/bin/kanata` and `%E/kanata/linux.kbd`. For a user service,
+  `%E` resolves to systemd's XDG config root, normally `$HOME/.config`.
+- `KANATA_BIN`, `KANATA_INSTALL_DIR`, and `KANATA_CONFIG_HOME` overrides do not
+  rewrite the static unit. For non-default paths, edit the unit or use
+  `systemctl --user edit kanata.service` to override `ExecStart`:
+
+  ```ini
+  [Service]
+  ExecStart=
+  ExecStart=/custom/bin/kanata --no-wait --cfg "/custom/config/kanata/linux.kbd"
+  ```
+
+  Drop-ins created with `systemctl edit` are not removed by uninstall.
 - Service restarts on failure, not successful emergency exit.
-- Backs up existing units without overwriting `.bak`.
 - `KANATA_SERVICE_DIR`: unit directory override.
 - Disable autostart: `systemctl --user disable --now kanata.service`.
 
@@ -103,7 +145,7 @@ Do not downgrade the installed Karabiner driver to run this pinned 1.12 config.
    grabber. For the standalone driver package, follow
    [upstream daemon setup](https://github.com/jtroo/kanata/blob/v1.12.0/docs/setup-macos.md).
 3. In System Settings → Privacy & Security, grant the installed Kanata binary
-   **Input Monitoring** and **Accessibility**; grant Hammerspoon Accessibility too.
+   **Input Monitoring** and **Accessibility**.
 4. Inspect keyboard names with `sudo kanata --list`:
    - Old profile ignores USB `1423:37904` and `1452:34304`; add their exact names
      to `macos-dev-names-exclude` in `macos.kbd` before running.
@@ -112,19 +154,26 @@ Do not downgrade the installed Karabiner driver to run this pinned 1.12 config.
 5. Disable Karabiner-Elements **Modify events** for keyboards Kanata will own,
    or quit its remapper. Noop profiles can still grab devices. Do not split rules
    between both tools on one keyboard.
-6. Start/reload Hammerspoon, then run `make kanata-run`.
+6. Run `make -C kanata run`.
 
 ### App routing and startup
 
-- Kanata owns keyboard rules. `osx/hammerspoon/kanata.lua` sends app-layer changes
-  over `127.0.0.1:5829`; reconnects on restart; resyncs after config reload.
-- Hammerspoon must stay running. On disconnect, Kanata keeps its last app layer.
-- Browser **left Ctrl + left click → Command + left click** works only while
-  Hammerspoon is connected to the matching macOS Kanata config.
-- Existing dictation router still receives held Command+F15.
-- Test shortcuts immediately after app changes and fast Caps+click releases:
-  app/mouse notifications use an async socket, unlike Karabiner's per-event app query.
-  Migration details live in `macos.kbd` comments.
+Kanata runs without an app-layer client. For per-app layers, mouse-chord
+cancellation, and browser Ctrl+click forwarding, configure an optional client
+separately. The [Hammerspoon bridge documentation](../osx/hammerspoon/README.md#kanata-bridge)
+describes those jobs and affected shortcuts.
+
+The macOS client contract is newline-delimited JSON over `127.0.0.1:5829`, the
+app layers `base`, `browser`, `browser-tabs`, `terminal`, `alacritty`, `editor`,
+`slack`, and `finder`, and virtual key `mouse-chord` (no output; cancels pending
+modifier-alone actions). Keep `nav-left` / `nav-right` overlays intact when
+syncing app context. This protocol does not require a shared repository or
+cross-component install/test targets.
+
+Without a connected client, Kanata keeps its current app layer, not necessarily
+`base`; stopping a client in a browser can leave browser rules active elsewhere.
+Restart Kanata into `base` or use another layer selector when removing the
+client. Migration details live in `macos.kbd` comments.
 
 **Security:** The TCP server has no authentication. It is bound to loopback,
 but other local processes can change layers, inject configured virtual keys,
@@ -134,7 +183,7 @@ paths under your control.
 
 - No boot service installed. Test interactively first; then follow upstream launchd
   instructions with `--port 127.0.0.1:5829` in Kanata daemon args.
-- Kanata/VirtualHIDDevice daemon need root; Hammerspoon runs in the user GUI session.
+- Kanata/VirtualHIDDevice daemon need root.
 - Prefer no automatic restart after successful emergency exit.
 
 ## Keyboard maps and tuning
@@ -146,7 +195,7 @@ Config comments explain behavior, timing, and edge cases:
 * [`nav.kbd`](nav.kbd): symmetric direction clusters, OS selectors, Shift behavior.
 * [`linux.kbd`](linux.kbd) / [`macos.kbd`](macos.kbd): platform actions and macOS migration.
 
-Edit → `make kanata-check` → restart. OS layout still owns letters/accents.
+Edit → `make -C kanata check` → restart. OS layout still owns letters/accents.
 
 ### Home-row modifiers
 
@@ -323,7 +372,7 @@ Rule: [`osx/karabiner/karabiner.json`](../osx/karabiner/karabiner.json).
   Regression tests model this order.
 - `make karabiner-generate`/`make karabiner-check` validate equal positive local
   timeouts, held-only Hyper, typing replay, Tab handler priority, release cleanup.
-  [`tests/test_karabiner.py`](tests/test_karabiner.py) covers taps, rolls, held chords,
+  [`osx/karabiner/tests/test_karabiner.py`](../osx/karabiner/tests/test_karabiner.py) covers taps, rolls, held chords,
   early/repeated Tab, Shift changes, both release orders, leftovers. Verify real
   ordering in Karabiner-EventViewer and the macOS app switcher.
 - Linux keeps prior-idle/repress guards and release-aware Space behavior;
@@ -355,28 +404,26 @@ Setup:
 ## Verify / recover
 
 ```sh
-make kanata-test
+make -C kanata test
 # Optional upstream state-machine simulation tests:
 cargo install --locked --git https://github.com/jtroo/kanata --tag v1.12.0 kanata-sim
-KANATA_SIMULATOR="$HOME/.cargo/bin/kanata_simulated_input" make kanata-test
+KANATA_SIMULATOR="$HOME/.cargo/bin/kanata_simulated_input" make -C kanata test
 ```
 
 ### Test coverage
 
-- `kanata-check`: syntax validation without device access.
+- `make -C kanata check`: syntax validation without device access.
 - Setup: installation, inline backup/link safety, driver mismatch/activation,
   Linux permissions/user service (mocked system tools).
-- Routing: app routing, reconnect/reload, mouse forwarding.
 - Simulator: tap/hold/idle, Fn, immediate macOS Space chords/app switching,
   symmetric NAV, selectors, Shift, modifier release, app-layer outputs.
   Excludes real DriverKit, app-focus timing, hardware device matching.
-- Karabiner: generated/enabled HRM/NAV parity, physical positions, same-hand
-  cancellation, conditional replay, browser forwarding, modifier/variable lifecycle.
-- NAV interpreter: direction/Shift chords, independent selectors, typing rolls,
-  release ordering. Excludes native HID engine, real repeat, modifier restoration;
-  verify ordering in Karabiner-EventViewer/app switcher.
 - Parent [`nvim/tests/smart_splits.lua`](../../nvim/tests/smart_splits.lua): actual
   local/terminal navigation/resizing and TPM forwarding on an isolated server.
+
+Hammerspoon bridge tests run separately; see [bridge testing](../osx/hammerspoon/README.md#kanata-bridge).
+Karabiner adapter/NAV tests run separately:
+`python3 -m unittest discover -s osx/karabiner/tests -p 'test_*.py'` from the repo root.
 
 Run from parent dotfiles root, with plugin checkout paths:
 
@@ -406,5 +453,5 @@ Emergency exit: hold **physical Left Ctrl + Space + Escape** together (before re
 To roll back:
 
 1. Stop Kanata.
-2. Stop companion: `kanataBridge.stop()` in Hammerspoon console.
-3. Restore Karabiner keyboard grabbing. Original config remains intact.
+2. If using an app-layer client, stop it separately; see its setup documentation.
+3. Restore Karabiner keyboard grabbing if returning to that remapper. Original config remains intact.

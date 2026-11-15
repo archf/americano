@@ -3,7 +3,7 @@
 local hs = hs
 
 -- Kanata owns keyboard/side-button input; Hammerspoon supplies app context and Ctrl+click.
--- No shell commands or root-side app queries. Match kanata-run's loopback port.
+-- No shell commands or root-side app queries. Match `make -C kanata run`'s loopback port.
 local M = {}
 local PORT = 5829
 local layers = {
