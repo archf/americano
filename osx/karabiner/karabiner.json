@@ -67148,6 +67148,7 @@
                     },
                     {
                         "description": "F15 to held Cmd+F15 for dictation (Caps Lock stays Ctrl)",
+                        "enabled": false,
                         "manipulators": [
                             {
                                 "from": {
@@ -67239,7 +67240,10 @@
                                             "value": 2
                                         }
                                     },
-                                    { "key_code": "tab", "modifiers": ["right_command"] },
+                                    {
+                                        "key_code": "tab",
+                                        "modifiers": ["right_command"]
+                                    },
                                     {
                                         "modifiers": ["right_command"],
                                         "sticky_modifier": { "right_command": "on" }
@@ -67260,7 +67264,10 @@
                                     "modifiers": { "optional": ["any"] }
                                 },
                                 "to": [
-                                    { "key_code": "tab", "modifiers": ["right_command"] },
+                                    {
+                                        "key_code": "tab",
+                                        "modifiers": ["right_command"]
+                                    },
                                     {
                                         "modifiers": ["right_command"],
                                         "sticky_modifier": { "right_command": "on" }

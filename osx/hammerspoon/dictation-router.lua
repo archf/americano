@@ -53,7 +53,8 @@ local BROWSER_NAMES = {
 -- Kanata maps physical Left Ctrl and F15 directly to held Cmd+F15 instead.
 local KEYBIND = {
   key = "f15",
-  mods = { "cmd" }, -- Cmd+F15, held until physical Left Ctrl is released
+  mods = { }, -- Cmd+F15, held until physical Left Ctrl is released
+  -- mods = { "cmd" }, -- Cmd+F15, held until physical Left Ctrl is released
 }
 
 local DEBUG = false -- Enable one decision log per input press, not repeats.
@@ -76,7 +77,7 @@ local ROUTES = {
     -- Configured in ChatGPT keyboard settings. Cmd+Shift+D would conflict
     -- with the browser's "bookmark all tabs" shortcut.
     target = "ChatGPT",
-    mode = "hold",
+    mode = "toggle",
     domains = { "chatgpt.com", "chat.openai.com" },
     titles = { "chatgpt" },
     key = "d",
@@ -84,7 +85,7 @@ local ROUTES = {
   },
   {
     target = "Gemini",
-    mode = "hold",
+    mode = "toggle",
     domains = { "gemini.google.com" },
     titles = { "google gemini" },
     key = "d",
