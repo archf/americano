@@ -17,7 +17,9 @@ class NavHarness:
     release initial `to` outputs before evaluating `to_if_held_down`, including
     variable key_up_value resets. Delayed cancellation runs in manipulator order,
     even after an earlier handler consumes the key. A non-modifier key-down
-    consumes sticky modifiers; explicit off events also clear them. Native
+    consumes sticky modifiers; explicit off events also clear them. As in
+    Karabiner 17, a key-down cancels other keys' to_if_alone only when its `to`
+    posts an event (vk_none excluded) or it passes through unmatched. Native
     timing, key repeat, modifier restoration and multi-device ordering still
     need hardware.
     """
@@ -82,6 +84,8 @@ class NavHarness:
         for event in events:
             if not self.conditions_match(event.get("conditions", []), snapshot):
                 continue
+            if event.get("key_code") != "vk_none":
+                self.posted = True
             if "set_variable" in event:
                 variable = event["set_variable"]
                 self.variables[variable["name"]] = variable["value"]
@@ -132,8 +136,8 @@ class NavHarness:
         self.sticky_modifiers.clear()
 
     def down(self, key):
-        for session in list(self.sessions.values()):
-            session["alone"] = False
+        others = list(self.sessions.values())
+        for session in others:
             session["timer"] = False
         manipulator = None
         for candidate in self.rule["manipulators"]:
@@ -147,9 +151,14 @@ class NavHarness:
             if manipulator is None and self.matches(candidate, key):
                 manipulator = candidate
                 session = self.start_session(key, manipulator)
+                self.posted = False
                 self.run(manipulator.get("to", []), session)
+                cancels_alone = self.posted
                 if "to_delayed_action" in manipulator:
                     session["delayed"] = manipulator["to_delayed_action"]
+        if manipulator is None or cancels_alone:
+            for session in others:
+                session["alone"] = False
         if manipulator is None:
             self.start_session(key, {})
             if key not in self.MODIFIERS:

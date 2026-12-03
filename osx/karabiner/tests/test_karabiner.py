@@ -985,6 +985,39 @@ class KarabinerTests(unittest.TestCase):
                             pending["to_delayed_action"]["to_if_invoked"], []
                         )
 
+    def test_pending_followers_post_output_to_cancel_role_tap(self):
+        # Karabiner 17 keeps to_if_alone pending across key-downs without output.
+        nav = next(r for r in self.rules if r["description"] == HRM.NAV_DESCRIPTION)
+        for rule in [self.hrm_rule(), nav]:
+            for manipulator in rule["manipulators"]:
+                if "to_delayed_action" in manipulator:
+                    self.assertTrue(manipulator.get("to"), manipulator["from"])
+
+    def test_opposite_hand_roll_and_nested_chord_do_not_repeat_role_letter(self):
+        for role, (hand, modifier) in HRM.ROLES.items():
+            follower = "h" if hand == "left" else "g"
+            sequences = {"roll": [role, follower]}
+            if modifier != "left_control":  # browser conditions need an app
+                sequences["nested"] = [follower, role]
+            for name, releases in sequences.items():
+                with self.subTest(role=role, sequence=name):
+                    h = self.space_harness(self.hrm_rule())
+                    h.down(role)
+                    h.wait(20)
+                    h.down(follower)
+                    h.wait(20)
+                    for key in releases:
+                        h.up(key)
+                    expected = (
+                        [(role, frozenset()), (follower, frozenset())]
+                        if name == "roll"
+                        else [(follower, frozenset({modifier}))]
+                    )
+                    self.assertEqual(h.events, expected)
+                    state = f"americano_hrm_{role}"
+                    for variable in [HRM.ACTIVE, state, state + "_pending"]:
+                        self.assertEqual(h.variables[variable], 0, variable)
+
     def test_simultaneous_combos_are_same_hand_and_include_shift_hrm(self):
         tuples = [
             m for m in self.hrm_rule()["manipulators"] if "simultaneous" in m["from"]

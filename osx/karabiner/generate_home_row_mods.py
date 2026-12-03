@@ -140,6 +140,16 @@ def make_chord_events(key, modifier, conditions=None):
     return [make_key_event(key, modifiers=[modifier], **extra)]
 
 
+def make_roll_guard(pending):
+    """Rewrite the already-set pending flag so this key press cancels to_if_alone.
+
+    Karabiner 17 only cancels another key's pending to_if_alone when the press
+    produces output. Without it, the role tap fires and the release replay types
+    the role letter again (e.g. "tthe").
+    """
+    return [make_variable_event(pending, 1)]
+
+
 def make_basic_manipulator(from_event, conditions, **outputs):
     return {"type": "basic", "from": from_event, "conditions": conditions, **outputs}
 
@@ -303,6 +313,7 @@ def generate_rule(hold_ms=150):
                     make_basic_manipulator(
                         source,
                         [make_condition(state), make_condition(pending)],
+                        to=make_roll_guard(pending),
                         to_after_key_up=[
                             *make_chord_events(
                                 follower, modifier, [make_condition(state)]
@@ -473,6 +484,7 @@ def generate_nav_rule(hold_ms=230):
                     make_basic_manipulator(
                         source,
                         [make_condition(state), make_condition(pending)],
+                        to=make_roll_guard(pending),
                         to_after_key_up=[
                             *nested,
                             *roll,
