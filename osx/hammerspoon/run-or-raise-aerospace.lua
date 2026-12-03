@@ -34,7 +34,7 @@ local APPS = {
   S = { name = "Slack", bundle_id = "com.tinyspeck.slackmacgap" },                              -- [S]lack
   T = { name = "Alacritty", bundle_id = "org.alacritty" },                                      -- Terminal
   V = { name = "Zoom", bundle_id = "us.zoom.xos" },                                             -- VideoCall
-  -- O = "Settings",      -- Options // Settings
+  O = { name = "OpenCode", bundle_id = "ai.opencode.desktop" }, -- [O]pencode
   -- Z = "Zoom",
   -- K = "Karabiner-Elements",
   -- ['\\'] = "Hammerspoon", -- opens the Hammerspoon console. useful

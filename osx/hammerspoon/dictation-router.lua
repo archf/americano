@@ -1,31 +1,37 @@
 ---
 -- Context-aware dictation router
 --
--- Kanata | Karabiner generates the shortcut in KEYBIND:
+-- Two kinds of trigger, configured in TRIGGERS:
 --
---     trigger DOWN
---          ... held ...
---     trigger UP
+--   held: a key Kanata | Karabiner generates (F15)
+--     trigger DOWN ... held ... trigger UP
+--
+--   tap: a modifier (Option) pressed and released alone within
+--        TAP_MAX_SECONDS; a key, click, other modifier or longer hold
+--        in between cancels it. Tap events are never consumed.
 --
 -- Hammerspoon observes that event:
 --
 --   ChatGPT
---     -> consume trigger
+--     -> consume a held trigger
 --     -> emit Ctrl+Shift+D according to the route's mode
 --
 --   Gemini
---     -> consume trigger
+--     -> consume a held trigger
 --     -> emit Cmd+Shift+D according to the route's mode
 --
 --   everything else
 --     -> do NOT consume anything
---     -> original trigger reaches OpenWhisper untouched
+--     -> original trigger reaches OpenWhisper | Hex untouched
+--
+-- A tap emits one stroke, whatever the route's mode: tap to start, tap
+-- again to stop.
 --
 -- Both routes apply in Google Chrome and Firefox. The ChatGPT shortcut has
 -- to be configured in ChatGPT settings once per browser profile; Gemini's
 -- shortcut is the same in both.
 --
--- The trigger key and the emitted shortcuts are configured in KEYBIND and
+-- The triggers and the emitted shortcuts are configured in TRIGGERS and
 -- ROUTES below.
 --
 
@@ -43,19 +49,29 @@ local BROWSER_NAMES = {
 -- Configuration
 ----------------------------------------------------------------------
 
--- Input shortcut produced by the keyboard remapper. Modifiers match exactly:
--- use {} for no modifiers or { "cmd" } for Cmd only.
--- macOS adds an Fn flag to function keys; it is ignored unless listed.
--- Supported modifiers: cmd, ctrl, alt, shift, fn.
+-- Input triggers.
+--
+-- Held triggers (key + mods): a shortcut produced by the keyboard remapper.
+-- Modifiers match exactly: use {} for no modifiers or { "cmd" } for Cmd
+-- only. macOS adds an Fn flag to function keys; it is ignored unless
+-- listed. Supported modifiers: cmd, ctrl, alt, shift, fn.
 -- Karabiner maps physical Left Ctrl to F15 with a simple modification,
 -- then wraps F15 with a held Cmd in a complex modification. Caps Lock's
 -- Left Ctrl output never matches that F15-only wrapper.
 -- Kanata maps physical Left Ctrl and F15 directly to held Cmd+F15 instead.
-local KEYBIND = {
-  key = "f15",
-  mods = { }, -- Cmd+F15, held until physical Left Ctrl is released
-  -- mods = { "cmd" }, -- Cmd+F15, held until physical Left Ctrl is released
+--
+-- Tap triggers (key + tap = true): a modifier key name from hs.keycodes.map
+-- (alt, rightalt, ctrl, ...) pressed with no other modifier held.
+local TRIGGERS = {
+  { key = "f15", mods = {} }, -- F15, the OpenWhisper hotkey
+  -- { key = "f15", mods = { "cmd" } }, -- Cmd+F15, held until physical Left Ctrl is released
+  { key = "alt", tap = true },      -- left Option
+  { key = "rightalt", tap = true }, -- right Option
 }
+
+-- Longest press that still counts as a tap. Kept below Hex's 300 ms hold
+-- threshold so an Option tap never also starts a Hex recording.
+local TAP_MAX_SECONDS = 0.25
 
 local DEBUG = false -- Enable one decision log per input press, not repeats.
 
@@ -99,6 +115,7 @@ for _, route in ipairs(ROUTES) do
 end
 
 local activePress = nil
+local pendingTap = nil
 
 local function log(message)
   if DEBUG then
@@ -381,23 +398,113 @@ end
 
 local eventTypes = hs.eventtap.event.types
 local eventProperties = hs.eventtap.event.properties
-local triggerKeyCode = assert(
-  hs.keycodes.map[KEYBIND.key],
-  "dictation-router: unknown trigger key: " .. tostring(KEYBIND.key)
-)
-local triggerFlags = {}
-for _, modifier in ipairs(KEYBIND.mods) do
-  triggerFlags[modifier] = true
-end
-local triggerLabel = formatShortcutLabel(KEYBIND.key, triggerFlags)
-local ignoreImplicitFn = KEYBIND.key:match("^f%d+$") ~= nil and not triggerFlags.fn
 
----@diagnostic disable-next-line: lowercase-global
-dictationEventTap = hs.eventtap.new({
-  eventTypes.keyDown,
-  eventTypes.keyUp
-}, function(event)
-  if event:getKeyCode() ~= triggerKeyCode then
+-- hs.keycodes.map modifier names and the event flag each one sets.
+local MODIFIER_FLAGS = {
+  cmd = "cmd", rightcmd = "cmd",
+  ctrl = "ctrl", rightctrl = "ctrl",
+  alt = "alt", rightalt = "alt",
+  shift = "shift", rightshift = "shift",
+}
+
+local heldTriggers, tapTriggers = {}, {}
+for _, trigger in ipairs(TRIGGERS) do
+  local keyCode = assert(
+    hs.keycodes.map[trigger.key],
+    "dictation-router: unknown trigger key: " .. tostring(trigger.key)
+  )
+
+  if trigger.tap then
+    tapTriggers[keyCode] = {
+      flag = assert(MODIFIER_FLAGS[trigger.key],
+        "dictation-router: tap trigger is not a modifier: " .. trigger.key),
+      label = trigger.key .. " tap",
+    }
+  else
+    local flags = {}
+    for _, modifier in ipairs(trigger.mods) do
+      flags[modifier] = true
+    end
+    heldTriggers[keyCode] = {
+      mods = trigger.mods,
+      label = formatShortcutLabel(trigger.key, flags),
+      ignoreImplicitFn = trigger.key:match("^f%d+$") ~= nil and not flags.fn,
+    }
+  end
+end
+
+local function findRoute(label, action)
+  local context = getBrowserContext()
+  local route, matchKind = nil, nil
+
+  if context then
+    route, matchKind = getRoute(context)
+  end
+
+  if not route then
+    log("route -> OpenWhisper | passing original " .. label .. " through")
+    return nil
+  end
+
+  log(string.format(
+    "route -> %s%s | browser=%s | domain=%s | mode=%s | %s %s | emit %s",
+    route.target,
+    matchKind == "title" and " (title fallback)" or "",
+    BROWSER_NAMES[context.bundle] or context.bundle,
+    context.domain or "<none>",
+    route.mode,
+    action,
+    label,
+    formatShortcutLabel(route.key, route.flags)
+  ))
+  return route, context
+end
+
+-- Tap triggers only observe events; they never consume them.
+local function handleTap(event)
+  if event:getType() ~= eventTypes.flagsChanged then
+    if pendingTap then
+      log(pendingTap.label .. " cancelled by a key or click")
+      pendingTap = nil
+    end
+    return
+  end
+
+  local keyCode = event:getKeyCode()
+  local flags = event:getFlags()
+  local trigger = tapTriggers[keyCode]
+  local press = pendingTap
+  pendingTap = nil
+
+  if press and press.keyCode == keyCode and not flags[trigger.flag] then
+    local elapsed = (hs.timer.absoluteTime() - press.startedAt) / 1e9
+    if elapsed > TAP_MAX_SECONDS then
+      log(string.format("%s ignored | held %.0f ms", trigger.label, elapsed * 1000))
+      return
+    end
+
+    local route, context = findRoute(trigger.label, "pass")
+    if route then
+      postExactKeyStroke(route.key, route.flags, context.app)
+    end
+    return
+  end
+
+  -- Any other modifier change cancels a pending tap; a press that starts
+  -- while another modifier is held is a chord, not a tap.
+  if trigger and not press and flags:containExactly({ trigger.flag }) then
+    pendingTap = {
+      keyCode = keyCode,
+      label = trigger.label,
+      startedAt = hs.timer.absoluteTime(),
+    }
+  end
+end
+
+local function handleHeld(event)
+  local keyCode = event:getKeyCode()
+  local trigger = heldTriggers[keyCode]
+  if not trigger then
     return false
   end
 
@@ -408,10 +515,10 @@ dictationEventTap = hs.eventtap.new({
 
   if eventType == eventTypes.keyUp then
     local press = activePress
-    activePress = nil
-    if not press then
+    if not press or press.keyCode ~= keyCode then
       return false
     end
+    activePress = nil
 
     local route = press.route
     if route.mode == "hold" then
@@ -430,44 +537,48 @@ dictationEventTap = hs.eventtap.new({
 
   -- getFlags() returns a separate Lua table; removing Fn here does not
   -- change the original event delivered to OpenWhisper.
-  if ignoreImplicitFn then
+  if trigger.ignoreImplicitFn then
     flags.fn = nil
   end
 
-  if not flags:containExactly(KEYBIND.mods) then
-    log("input rejected | expected " .. triggerLabel
-      .. " | received " .. formatShortcutLabel(KEYBIND.key, flags))
+  if not flags:containExactly(trigger.mods) then
+    log("input rejected | expected " .. trigger.label
+      .. " | received " .. formatShortcutLabel(hs.keycodes.map[keyCode], flags))
     return false
   end
 
-  local context = getBrowserContext()
-  local route, matchKind = nil, nil
-
-  if context then
-    route, matchKind = getRoute(context)
-  end
-
+  local route, context = findRoute(trigger.label, "swallow")
   if not route then
-    log("route -> OpenWhisper | passing original "
-      .. triggerLabel .. " through")
     return false
   end
 
-  activePress = { route = route, app = context.app }
-  log(string.format(
-    "route -> %s%s | browser=%s | domain=%s | mode=%s | swallow %s | emit %s",
-    route.target,
-    matchKind == "title" and " (title fallback)" or "",
-    BROWSER_NAMES[context.bundle] or context.bundle,
-    context.domain or "<none>",
-    route.mode,
-    triggerLabel,
-    formatShortcutLabel(route.key, route.flags)
-  ))
+  activePress = { route = route, app = context.app, keyCode = keyCode }
   if route.mode == "keyhold" then
     postExactKeyEvent(route.key, route.flags, true, context.app)
   else
     postExactKeyStroke(route.key, route.flags, context.app)
   end
   return true
+end
+
+---@diagnostic disable-next-line: lowercase-global
+dictationEventTap = hs.eventtap.new({
+  eventTypes.keyDown,
+  eventTypes.keyUp,
+  eventTypes.flagsChanged,
+  eventTypes.leftMouseDown,
+  eventTypes.rightMouseDown,
+  eventTypes.otherMouseDown,
+}, function(event)
+  local eventType = event:getType()
+
+  if eventType ~= eventTypes.keyUp then
+    handleTap(event)
+  end
+
+  if eventType ~= eventTypes.keyDown and eventType ~= eventTypes.keyUp then
+    return false
+  end
+
+  return handleHeld(event)
 end):start()

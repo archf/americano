@@ -166,9 +166,10 @@ class BehaviorTests(unittest.TestCase):
                 ("c", "C"),
                 ("down", "Down"),
                 ("tab", "Tab"),
+                ("grv", "Grave"),
             ]:
                 with self.subTest(prefix=prefix, key=key):
-                    mods = {"LGui"} if key == "tab" else {"LGui", "RAlt"}
+                    mods = {"LGui"} if key in {"tab", "grv"} else {"LGui", "RAlt"}
                     self.assertEqual(
                         self.presses(
                             "macos", f"{prefix} d:spc t:10 d:{key} t:20 u:{key} u:spc"
@@ -248,6 +249,96 @@ class BehaviorTests(unittest.TestCase):
         self.assertEqual(
             self.presses("macos", "t:300 d:j t:300 d:tab t:20 u:tab u:j"),
             [("Tab", frozenset({"LShift"}))],
+        )
+
+    def test_mac_space_backtick_shift_app_layers_repeat_and_release_order(self):
+        for layer in [
+            "base",
+            "browser",
+            "browser-tabs",
+            "terminal",
+            "alacritty",
+            "editor",
+            "slack",
+            "finder",
+        ]:
+            for delay in [10, 200]:
+                for shift, modifier in [
+                    (None, None),
+                    ("lsft", "LShift"),
+                    ("rsft", "RShift"),
+                ]:
+                    for first, last in [("grv", "spc"), ("spc", "grv")]:
+                        with self.subTest(
+                            layer=layer, delay=delay, shift=shift, first=first
+                        ):
+                            sequence = (
+                                f"ls:{layer} t:300 "
+                                + (f"d:{shift} " if shift else "")
+                                + f"d:spc t:{delay} d:grv t:20 u:grv "
+                                + f"t:10 d:grv t:20 u:{first} t:10 u:{last} "
+                                + (f"u:{shift}" if shift else "")
+                            )
+                            mods = {"LGui"} | ({modifier} if modifier else set())
+                            self.assertEqual(
+                                self.presses("macos", sequence),
+                                [("Grave", frozenset(mods))] * 2,
+                            )
+                            self.assertEqual(
+                                [
+                                    e
+                                    for e in self.output("macos", sequence)
+                                    if e[1:] == "LGui"
+                                ],
+                                ["↓LGui", "↑LGui"],
+                            )
+
+    def test_mac_space_mixed_tab_backtick_keeps_command_when_shift_changes(self):
+        for delay in [10, 200]:
+            for keys, outputs in [
+                (("tab", "grv", "tab"), ("Tab", "Grave", "Tab")),
+                (("grv", "tab", "grv"), ("Grave", "Tab", "Grave")),
+            ]:
+                with self.subTest(delay=delay, keys=keys):
+                    sequence = (
+                        f"ls:browser t:300 d:spc t:{delay} d:{keys[0]} t:20 u:{keys[0]} "
+                        f"ls:terminal d:lsft d:{keys[1]} t:20 u:{keys[1]} u:lsft "
+                        f"d:{keys[2]} t:20 u:{keys[2]} u:spc"
+                    )
+                    self.assertEqual(
+                        self.presses("macos", sequence),
+                        [
+                            (outputs[0], frozenset({"LGui"})),
+                            (outputs[1], frozenset({"LGui", "LShift"})),
+                            (outputs[2], frozenset({"LGui"})),
+                        ],
+                    )
+                    self.assertEqual(
+                        [e for e in self.output("macos", sequence) if e[1:] == "LGui"],
+                        ["↓LGui", "↑LGui"],
+                    )
+
+    def test_mac_backtick_preserves_native_command_nav_and_linux(self):
+        self.assertEqual(
+            self.presses("macos", "d:grv t:20 u:grv"),
+            [("Grave", frozenset())],
+        )
+        self.assertEqual(
+            self.presses("macos", "d:lalt d:grv t:20 u:grv u:lalt"),
+            [("Grave", frozenset({"LGui"}))],
+        )
+        for trigger in ["e", "i"]:
+            with self.subTest(trigger=trigger):
+                self.assertEqual(
+                    self.presses(
+                        "macos",
+                        f"t:300 d:{trigger} t:300 d:spc t:10 d:grv t:20 u:grv u:spc u:{trigger}",
+                    ),
+                    [("Grave", frozenset())],
+                )
+        self.assertEqual(
+            self.presses("linux", "t:300 d:spc t:200 d:grv t:20 u:grv u:spc"),
+            [("Grave", frozenset({"LGui"}))],
         )
 
     def test_fn_alone_releases_fn_before_escape(self):

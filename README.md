@@ -66,6 +66,15 @@ Maintenance commands live in standalone Makefiles: `make -C kanata help` and
 See [Hammerspoon setup](osx/hammerspoon/README.md) for its config, Spoons, and
 optional Kanata bridge.
 
+With the Karabiner config in `osx/karabiner/karabiner.json`, tapping either
+Option key alone within 250 ms sends plain F15 on release. Hammerspoon routes
+F15 to ChatGPT/Gemini dictation; elsewhere it reaches OpenWhispr's F15 hotkey.
+Option stays a modifier for chords, including slow ones. Another key, mouse
+button, scroll event, or a longer hold cancels the tap. Lazy Option output
+suppresses standalone Option events, avoiding a second Hammerspoon tap route.
+Existing Ctrl/F15 mappings are unchanged. OpenWhispr must use toggle mode for
+these tap-generated F15 strokes to start and stop recording.
+
 Component tests run independently:
 
 ```sh

@@ -11,7 +11,7 @@
 ;;   Positions a/;, s/l, f/j; Kanata keeps its idle/repress guards.
 ;; - Space tap -> Space; any Space chord -> immediate Command+right Option.
 ;; - Escape -> Caps Lock.
-;; - Fn alone -> Escape; Space+Tab -> immediate held Command+Tab (Shift reverses).
+;; - Fn alone -> Escape; Space+Tab/backtick -> Command+same key (Shift reverses).
 ;; - Caps tap -> Escape; held -> Ctrl in browser/terminal/editor, Command elsewhere.
 ;; - Left Ctrl/F15 -> held Command+F15 for dictation.
 ;; - Command/Option swap on both sides; physical left Option alone -> Mission Control.
@@ -91,7 +91,7 @@
 
   ;; The earlier enabled Cmd+Tab rule shadows the later Ctrl+Tab rule.
   ;; Extra modifiers bypass Right Command forwarding, as in Karabiner's
-  ;; mandatory-only rules. Space+Tab separately preserves optional Shift.
+  ;; mandatory-only rules. Space+Tab/backtick separately preserves optional Shift.
   tab (switch
     ;; Only undo Option; Space's Command stays down between Tab presses.
     ;; NAV's Space selector is silent and must not become an app-switch chord.
@@ -99,6 +99,11 @@
       (unmod (ralt) tab) break
     ((and rmet (not lmet lctl rctl lalt ralt lsft rsft))) (unmod (rmet) lmet tab) break
     () tab break)
+  grv (switch
+    ;; Match Space+Tab's Option removal without changing ordinary grave chords.
+    ((and (input real spc) lmet (not (layer nav-left) (layer nav-right))))
+      (unmod (ralt) grv) break
+    () grv break)
   up (switch
     ((and rmet (not lmet lctl rctl lalt ralt lsft rsft))) (unmod (rmet) lctl up) break
     () up break)
@@ -156,6 +161,7 @@
   ins @paste
   h @h
   tab @tab
+  grv @grv
   up @up down @down left @left right @right pgup @pgup pgdn @pgdn
   a @hrm-a ; @hrm-p s @hrm-r l @hrm-d f @hrm-t j @hrm-u e @nav-l i @nav-i
 )

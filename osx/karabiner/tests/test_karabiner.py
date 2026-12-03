@@ -29,6 +29,41 @@ class KarabinerTests(unittest.TestCase):
             if rule.get("enabled", True)
         ]
 
+    def test_option_taps_emit_plain_f15_and_preserve_chords(self):
+        rule = next(
+            rule
+            for rule in self.rules
+            if rule["description"]
+            == "Option tap to F15 for dictation; retain Option chords"
+        )
+        self.assertEqual(len(rule["manipulators"]), 2)
+        for manipulator, key in zip(
+            rule["manipulators"], ["left_option", "right_option"]
+        ):
+            with self.subTest(key=key):
+                self.assertEqual(manipulator["type"], "basic")
+                self.assertEqual(
+                    manipulator["from"],
+                    {"key_code": key, "modifiers": {"optional": ["caps_lock"]}},
+                )
+                self.assertEqual(manipulator["to"], [{"key_code": key, "lazy": True}])
+                self.assertEqual(manipulator["to_if_alone"], [{"key_code": "f15"}])
+                self.assertEqual(
+                    manipulator["parameters"],
+                    {"basic.to_if_alone_timeout_milliseconds": 250},
+                )
+                self.assertNotIn("to_if_held_down", manipulator)
+                self.assertNotIn("to_after_key_up", manipulator)
+                self.assertNotIn("conditions", manipulator)
+
+        # Earlier rules must not intercept physical Option before the tap rule.
+        for earlier in self.rules[: self.rules.index(rule)]:
+            for manipulator in earlier["manipulators"]:
+                self.assertNotIn(
+                    manipulator["from"].get("key_code"),
+                    {"left_option", "right_option"},
+                )
+
     def test_browser_control_m_maps_physical_r_to_return_before_forwarding(self):
         descriptions = [rule["description"] for rule in self.rules]
         index = descriptions.index("Browser Ctrl+M to Return (Americano physical R)")
@@ -583,7 +618,7 @@ class KarabinerTests(unittest.TestCase):
         broken = json.loads(json.dumps(self.held_space_rule()))
         fast = broken["manipulators"][1]
         fast["to"][1], fast["to"][2] = fast["to"][2], fast["to"][1]
-        with self.assertRaisesRegex(ValueError, "Tab handlers"):
+        with self.assertRaisesRegex(ValueError, "Tab/backtick handlers"):
             HRM.validate_space_rule(broken)
         h = self.space_harness(broken)
         h.down("spacebar")
@@ -639,7 +674,12 @@ class KarabinerTests(unittest.TestCase):
                 self.modifiers["left_shift"] += 1 if down else -1
                 self.sync()
 
-        _, fast, repeat, space = self.held_space_rule()["manipulators"]
+        _, fast, repeat = [
+            m
+            for m in self.held_space_rule()["manipulators"]
+            if m["from"]["key_code"] == "tab"
+        ]
+        space = self.held_space_rule()["manipulators"][-1]
         dispatch = Dispatch()
         dispatch.output(fast["to"])
         dispatch.emit(fast["to"][-1], False)  # Physical Tab release.
@@ -699,6 +739,150 @@ class KarabinerTests(unittest.TestCase):
                     h.up("j")
                     self.assertEqual(h.events[-1], ("j", frozenset()))
                     self.assert_clean_space(h)
+
+    def test_space_backtick_handlers_match_tab_and_are_validated(self):
+        rule = self.held_space_rule()
+        tabs = [m for m in rule["manipulators"] if m["from"]["key_code"] == "tab"]
+        graves = [
+            m
+            for m in rule["manipulators"]
+            if m["from"]["key_code"] == "grave_accent_and_tilde"
+        ]
+        self.assertEqual(len(graves), 3)
+        for tab, grave in zip(tabs, graves):
+            expected = json.loads(json.dumps(tab))
+            expected["from"]["key_code"] = "grave_accent_and_tilde"
+            for event in expected["to"]:
+                if event.get("key_code") == "tab":
+                    event["key_code"] = "grave_accent_and_tilde"
+            self.assertEqual(grave, expected)
+            broken = json.loads(json.dumps(rule))
+            broken["manipulators"].remove(grave)
+            with self.assertRaisesRegex(ValueError, "handlers"):
+                HRM.validate_space_rule(broken)
+
+    def test_space_backtick_preserves_shift_repeat_and_release_order(self):
+        key = "grave_accent_and_tilde"
+        for delay in [0, 1, 30, self.space_hold_ms() - 1, self.space_hold_ms()]:
+            for shift in [None, "left_shift", "right_shift"]:
+                for first, last in [(key, "spacebar"), ("spacebar", key)]:
+                    with self.subTest(delay=delay, shift=shift, first=first):
+                        h = self.space_harness()
+                        if shift:
+                            h.down(shift)
+                        h.down("spacebar")
+                        h.wait(delay)
+                        command = (
+                            "right_command"
+                            if delay < self.space_hold_ms()
+                            else "command"
+                        )
+                        mods = {command} | ({shift} if shift else set())
+                        for _ in range(3):
+                            h.down(key)
+                            h.up(key)
+                            self.assertIn(command, h.modifiers)
+                        h.wait(self.space_hold_ms() + 1)
+                        h.down(key)
+                        self.assertEqual(h.events, [(key, frozenset(mods))] * 4)
+                        h.up(first)
+                        if first == "spacebar":
+                            self.assertNotIn(command, h.modifiers)
+                        h.up(last)
+                        if shift:
+                            h.up(shift)
+                        self.assert_clean_space(h)
+                        for following in [key, "tab", "j"]:
+                            h.down(following)
+                            h.up(following)
+                            self.assertEqual(h.events[-1], (following, frozenset()))
+                            self.assert_clean_space(h)
+
+    def test_space_mixed_tab_backtick_keeps_command_when_shift_changes(self):
+        key = "grave_accent_and_tilde"
+        for delay in [0, self.space_hold_ms()]:
+            for keys in [("tab", key, "tab"), (key, "tab", key)]:
+                with self.subTest(delay=delay, keys=keys):
+                    h = self.space_harness()
+                    h.down("spacebar")
+                    h.wait(delay)
+                    command = "right_command" if delay == 0 else "command"
+                    for index, following in enumerate(keys):
+                        if index == 1:
+                            h.down("left_shift")
+                        elif index == 2:
+                            h.up("left_shift")
+                        h.down(following)
+                        h.up(following)
+                        self.assertIn(command, h.modifiers)
+                    h.up("spacebar")
+                    self.assertEqual(
+                        h.events,
+                        [
+                            (keys[0], frozenset({command})),
+                            (keys[1], frozenset({command, "left_shift"})),
+                            (keys[2], frozenset({command})),
+                        ],
+                    )
+                    self.assert_clean_space(h)
+
+    def test_space_backtick_preserves_typing_disarm_and_physical_command(self):
+        key = "grave_accent_and_tilde"
+        h = self.space_harness()
+        h.down("spacebar")
+        h.down("j")
+        h.up("j")
+        h.down(key)
+        h.up(key)
+        h.up("spacebar")
+        self.assertEqual(
+            h.events,
+            [("spacebar", frozenset()), ("j", frozenset()), (key, frozenset())],
+        )
+        self.assert_clean_space(h)
+        for command in ["left_command", "right_command"]:
+            with self.subTest(command=command):
+                h = self.space_harness()
+                h.down(command)
+                h.down(key)
+                h.up(key)
+                self.assertEqual(h.events, [(key, frozenset({command}))])
+                h.down("spacebar")
+                h.down(key)
+                h.up(key)
+                h.up("spacebar")
+                self.assertIn(command, h.modifiers)
+                self.assertFalse(h.sticky_modifiers)
+                h.up(command)
+                self.assert_clean_space(h)
+
+    def test_nav_space_backtick_does_not_activate_command(self):
+        nav = next(r for r in self.rules if r["description"] == HRM.NAV_DESCRIPTION)
+        rule = {
+            "manipulators": [
+                *nav["manipulators"],
+                *self.held_space_rule()["manipulators"],
+            ]
+        }
+        for trigger in ["e", "i"]:
+            with self.subTest(trigger=trigger):
+                h = self.space_harness(rule)
+                h.down(trigger)
+                h.wait(
+                    nav["manipulators"][0]["parameters"][
+                        "basic.to_if_held_down_threshold_milliseconds"
+                    ]
+                )
+                h.down("spacebar")
+                h.down("grave_accent_and_tilde")
+                h.up("grave_accent_and_tilde")
+                h.up("spacebar")
+                h.up(trigger)
+                self.assertEqual(h.events, [("grave_accent_and_tilde", frozenset())])
+                self.assertFalse(h.sessions)
+                self.assertFalse(h.modifiers)
+                self.assertFalse(h.sticky_modifiers)
+                self.assertFalse(any(h.variables.values()))
 
     def hrm_rule(self):
         return next(

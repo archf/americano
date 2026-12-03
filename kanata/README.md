@@ -340,7 +340,9 @@ make karabiner-check
   even after recent typing/Space re-press.
 - Space+Tab removes Option → **Cmd+Tab**. Command stays down between Tabs until
   Space release; Shift reverses cycling.
-- Ordinary Tab/NAV's silent Space selector unchanged.
+- Space+backtick also removes Option → **Cmd+backtick**, cycling windows within
+  the current app. Shift reverses cycling; Command stays down until Space release.
+- Ordinary Tab/backtick and NAV's silent Space selector unchanged.
 
 #### Space2Hyper (Karabiner)
 
@@ -348,33 +350,35 @@ Rule: [`osx/karabiner/karabiner.json`](../osx/karabiner/karabiner.json).
 
 - Hyper activates via `to_if_held_down` after the rule's local hold gate (140 ms);
   Kanata's `space-hold-ms` is separate. Keep the rule's three timeouts equal.
-- Space+Tab before the gate activates Command immediately on Tab-down; no Space
-  replay. Each Tab sends Cmd+Tab, then re-arms sticky right Command (Tab consumes
-  sticky modifiers). Command stays down between Tab taps until Space release,
-  including when Shift is pressed or released to reverse cycling. Right Command
-  keeps this path separate from dictation's sticky left Command. Explicit Command
+- Space+Tab/backtick before the gate activates Command immediately on key-down;
+  no Space replay. Each key sends Cmd+same key, then re-arms sticky right Command
+  (non-modifier keys consume sticky modifiers). Command stays down between taps
+  until Space release, including when Shift changes to reverse cycling. Right
+  Command keeps this path separate from dictation's sticky left Command. Explicit Command
   on both output events prevents a release while re-arming sticky Command.
-- Early-path Tabs are discrete taps; holding Tab does not auto-repeat. A different
-  non-modifier key consumes sticky Command; the next Tab re-arms it. The held-Hyper
-  Tab path retains normal key repeat.
-- Space+Tab after the gate removes Option from held Hyper; Command remains down
-  between Tabs until Space release. Shift reverses cycling on both paths.
+- Early-path Tab/backtick events are discrete taps; holding either does not
+  auto-repeat. A different non-modifier key consumes sticky Command; the next
+  Tab/backtick re-arms it. The held-Hyper path retains normal key repeat.
+- Space+Tab/backtick after the gate removes Option from held Hyper; Command remains
+  down between taps until Space release. Tab cycles apps; backtick cycles windows
+  within the current app. Shift reverses cycling on both paths; Tab/backtick can
+  be mixed during one Space hold.
 - Space-down variable: 0 = inactive/disarmed, 1 = pending/held Hyper,
-  2 = early-Tab Command. Tab handlers must precede the Space manipulator so an
-  early Tab selects state 2 before delayed cancellation checks for state 1.
+  2 = early-chord Command. Tab/backtick handlers must precede the Space manipulator
+  so either early chord selects state 2 before delayed cancellation checks state 1.
 - Other key within gate: cancels Hyper for that press; replays plain Space in either release order.
 - Quick Space-only tap: Space. Hold past gate without chord: leaves nothing behind.
 - Holding past gate after early chord disarm cannot activate Hyper; release/repress Space.
-- `to_after_key_up` clears early-Tab sticky Command, then resets the guard;
+- `to_after_key_up` clears early-chord sticky Command, then resets the guard;
   Space tap resets the guard before `halt`.
   Do not add `key_up_value: 0` to the initial guard: Karabiner releases initial `to`
   outputs before evaluating `to_if_held_down`, clearing the guard and suppressing Hyper.
   Regression tests model this order.
 - `make karabiner-generate`/`make karabiner-check` validate equal positive local
-  timeouts, held-only Hyper, typing replay, Tab handler priority, release cleanup.
+  timeouts, held-only Hyper, typing replay, Tab/backtick priority, release cleanup.
   [`osx/karabiner/tests/test_karabiner.py`](../osx/karabiner/tests/test_karabiner.py) covers taps, rolls, held chords,
-  early/repeated Tab, Shift changes, both release orders, leftovers. Verify real
-  ordering in Karabiner-EventViewer and the macOS app switcher.
+  early/repeated/mixed Tab/backtick, Shift changes, both release orders, leftovers.
+  Verify real ordering in Karabiner-EventViewer and macOS app/window cycling.
 - Linux keeps prior-idle/repress guards and release-aware Space behavior;
   home-row/NAV guards unchanged.
 
@@ -441,8 +445,8 @@ Test each remapper separately; never let both grab the same keyboard.
 - Routing: Caps/Escape/dictation; browser ↔ terminal ↔ Finder/Slack; Ctrl+click;
   app-specific paste; unplug/reconnect keyboard.
 - NAV: both direction clusters; Space vs `t`/`d` selectors; Shift; Neovim ↔ shell panes.
-- macOS Space: quick chords after typing; repeated Space+Tab; Shift before/after
-  switcher opens; Space released before Tab.
+- macOS Space: quick chords after typing; repeated/mixed Space+Tab/backtick;
+  Shift before/after cycling starts; Space released before Tab/backtick.
 - Fn: alone vs Fn+function keys. If macOS also opens Globe-key action, set
   "Press Fn/Globe key to" → "Do Nothing".
 

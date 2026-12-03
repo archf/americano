@@ -47,7 +47,8 @@ make test
 ## Tests
 
 Requires Python 3 and Lua 5.3+. `make test` runs config install/uninstall safety
-tests and mocked run-or-raise/window-cycle tests. It excludes bridge tests.
+tests and mocked run-or-raise/window-cycle and dictation-router tests. It
+excludes bridge tests.
 No GUI session, Kanata binary/config, Karabiner config, or root Makefile required.
 
 ## Kanata bridge

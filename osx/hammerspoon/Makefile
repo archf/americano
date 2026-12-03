@@ -9,9 +9,10 @@ install: ## Link Hammerspoon config; preserve existing config as .bak.
 uninstall: ## Remove config link and restore backup; leave app and repository Spoons intact.
 	@$(call unlink-config,$(HAMMERSPOON_DIR),$(HAMMERSPOON_CONFIG_HOME))
 
-test: ## Run config setup and window-cycle tests without a GUI session.
+test: ## Run config setup, window-cycle and dictation-router tests without a GUI session.
 	@python3 -m unittest discover -s "$(HAMMERSPOON_DIR)/tests" -p 'test_*.py'
 	@lua "$(HAMMERSPOON_DIR)/tests/window-cycle.lua"
+	@lua "$(HAMMERSPOON_DIR)/tests/dictation-router.lua"
 
 bridge-test: ## Run optional mocked Kanata bridge tests without a GUI session.
 	@lua "$(HAMMERSPOON_DIR)/tests/kanata.lua"

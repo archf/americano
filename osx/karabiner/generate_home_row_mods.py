@@ -19,8 +19,8 @@ Unlike a lazy modifier alone, pending opposite-hand input can replay typing roll
 #   modifier combinations; lower it to avoid capturing ordinary typing rolls.
 # - Space2Hyper's three parameters in karabiner.json (currently 140): independent
 #   of Kanata's space-hold-ms. The validator requires equal positive timeouts,
-#   held-only Hyper, plain typing replay, and immediate Space+Tab with Command
-#   held until Space release. Tune this manually maintained rule in place.
+#   held-only Hyper, plain typing replay, and immediate Space+Tab/backtick with
+#   Command held until Space release. Tune this manually maintained rule in place.
 # hrm-idle-ms, nav-idle-ms and letter-repress-ms are Kanata-only guards; changing
 # them has no effect on these Karabiner rules. No other manually maintained
 # karabiner.json rules (Fn, simple modifications) are timed or validated here.
@@ -38,7 +38,9 @@ DIRECTORY = Path(__file__).resolve().parent
 DESCRIPTION = "Americano HRM: a/p Ctrl, r/d Option, t/u Shift (release-aware)"
 LEGACY_DESCRIPTION = "Americano HRM: a/p Ctrl, r/d Option, t/u Command (release-aware)"
 NAV_DESCRIPTION = "Americano NAV: hold l/i for panes, Space or t/d for OS focus"
-SPACE_DESCRIPTION = "Space2Hyper - held Hyper, plain overlap typing, instant Space+Tab"
+SPACE_DESCRIPTION = (
+    "Space2Hyper - held Hyper, plain overlap typing, instant Space+Tab/backtick"
+)
 SPACE_MODIFIER = {
     "key_code": "right_option",
     "lazy": True,
@@ -617,14 +619,14 @@ def parse_hold_ms(settings: str, name: str) -> int:
 
 
 def validate_space_rule(rule: dict) -> None:
-    """Validate Space2Hyper's local gate, typing replay, and immediate Tab path.
+    """Validate Space2Hyper's local gate, replay, and immediate Tab/backtick paths.
 
     Hyper must activate only through to_if_held_down (the Oct 2026 regression
     posted it from immediate `to`), other-key overlaps must replay plain Space
-    instead of arming Hyper for the rest of the hold, and the Space+Tab app
-    switcher exception must survive. State 2 owns sticky right Command for an
-    early Tab; its handler must precede Space's delayed cancellation and re-arm
-    sticky Command after each Tab consumes it. Explicit Command on both events
+    instead of arming Hyper for the rest of the hold. Space+Tab/backtick must
+    remove Option. State 2 owns sticky right Command for either early chord;
+    handlers must precede Space's delayed cancellation and re-arm sticky Command
+    after each Tab/backtick consumes it. Explicit Command on both output events
     bridges modifier synchronization without closing the app switcher. Do not
     use key_up_value on the initial guard: Karabiner releases `to` outputs before
     evaluating held events.
@@ -681,9 +683,9 @@ def validate_space_rule(rule: dict) -> None:
         raise ValueError("Space2Hyper Hyper must come from gated to_if_held_down only")
     reset = make_variable_event(SPACE_VARIABLE, 0)
     armed = [make_condition(SPACE_VARIABLE)]
-    tab_active = [make_condition(SPACE_VARIABLE, 2)]
+    command_active = [make_condition(SPACE_VARIABLE, 2)]
     if space.get("to_after_key_up") != [
-        {"sticky_modifier": {"right_command": "off"}, "conditions": tab_active},
+        {"sticky_modifier": {"right_command": "off"}, "conditions": command_active},
         reset,
     ]:
         raise ValueError("Space2Hyper must clear its guard on physical release")
@@ -699,46 +701,50 @@ def validate_space_rule(rule: dict) -> None:
         raise ValueError(
             "Space2Hyper overlaps must replay plain Space and disarm Hyper"
         )
-    tabs = [
-        m
-        for m in rule["manipulators"]
-        if m.get("type") == "basic" and m["from"].get("key_code") == "tab"
-    ]
-    expected_tabs = [
-        make_basic_manipulator(
-            {
-                "key_code": "tab",
-                "modifiers": {"mandatory": ["right_option"], "optional": ["any"]},
-            },
-            armed,
-            to=[make_key_event("tab")],
-        ),
-        make_basic_manipulator(
-            {"key_code": "tab", "modifiers": {"optional": ["any"]}},
-            armed,
-            to=[
-                make_variable_event(SPACE_VARIABLE, 2),
-                make_key_event("tab", modifiers=["right_command"]),
-                {
-                    "sticky_modifier": {"right_command": "on"},
-                    "modifiers": ["right_command"],
-                },
-            ],
-        ),
-        make_basic_manipulator(
-            {"key_code": "tab", "modifiers": {"optional": ["any"]}},
-            tab_active,
-            to=[
-                make_key_event("tab", modifiers=["right_command"]),
-                {
-                    "sticky_modifier": {"right_command": "on"},
-                    "modifiers": ["right_command"],
-                },
-            ],
-        ),
-    ]
-    if tabs != expected_tabs or rule["manipulators"] != [*tabs, space]:
-        raise ValueError("Space2Hyper Tab handlers must precede Space cancellation")
+    expected_handlers = []
+    for key in ["tab", "grave_accent_and_tilde"]:
+        expected_handlers.extend(
+            [
+                make_basic_manipulator(
+                    {
+                        "key_code": key,
+                        "modifiers": {
+                            "mandatory": ["right_option"],
+                            "optional": ["any"],
+                        },
+                    },
+                    armed,
+                    to=[make_key_event(key)],
+                ),
+                make_basic_manipulator(
+                    {"key_code": key, "modifiers": {"optional": ["any"]}},
+                    armed,
+                    to=[
+                        make_variable_event(SPACE_VARIABLE, 2),
+                        make_key_event(key, modifiers=["right_command"]),
+                        {
+                            "sticky_modifier": {"right_command": "on"},
+                            "modifiers": ["right_command"],
+                        },
+                    ],
+                ),
+                make_basic_manipulator(
+                    {"key_code": key, "modifiers": {"optional": ["any"]}},
+                    command_active,
+                    to=[
+                        make_key_event(key, modifiers=["right_command"]),
+                        {
+                            "sticky_modifier": {"right_command": "on"},
+                            "modifiers": ["right_command"],
+                        },
+                    ],
+                ),
+            ]
+        )
+    if rule["manipulators"] != [*expected_handlers, space]:
+        raise ValueError(
+            "Space2Hyper Tab/backtick handlers must precede Space cancellation"
+        )
 
 
 def run_generator():

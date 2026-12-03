@@ -67147,6 +67147,41 @@
                         ]
                     },
                     {
+                        "description": "Option tap to F15 for dictation; retain Option chords",
+                        "manipulators": [
+                            {
+                                "from": {
+                                    "key_code": "left_option",
+                                    "modifiers": { "optional": ["caps_lock"] }
+                                },
+                                "parameters": { "basic.to_if_alone_timeout_milliseconds": 250 },
+                                "to": [
+                                    {
+                                        "key_code": "left_option",
+                                        "lazy": true
+                                    }
+                                ],
+                                "to_if_alone": [{ "key_code": "f15" }],
+                                "type": "basic"
+                            },
+                            {
+                                "from": {
+                                    "key_code": "right_option",
+                                    "modifiers": { "optional": ["caps_lock"] }
+                                },
+                                "parameters": { "basic.to_if_alone_timeout_milliseconds": 250 },
+                                "to": [
+                                    {
+                                        "key_code": "right_option",
+                                        "lazy": true
+                                    }
+                                ],
+                                "to_if_alone": [{ "key_code": "f15" }],
+                                "type": "basic"
+                            }
+                        ]
+                    },
+                    {
                         "description": "F15 to held Cmd+F15 for dictation (Caps Lock stays Ctrl)",
                         "enabled": false,
                         "manipulators": [
@@ -67201,7 +67236,7 @@
                         ]
                     },
                     {
-                        "description": "Space2Hyper - held Hyper, plain overlap typing, instant Space+Tab",
+                        "description": "Space2Hyper - held Hyper, plain overlap typing, instant Space+Tab/backtick",
                         "manipulators": [
                             {
                                 "conditions": [
@@ -67266,6 +67301,78 @@
                                 "to": [
                                     {
                                         "key_code": "tab",
+                                        "modifiers": ["right_command"]
+                                    },
+                                    {
+                                        "modifiers": ["right_command"],
+                                        "sticky_modifier": { "right_command": "on" }
+                                    }
+                                ],
+                                "type": "basic"
+                            },
+                            {
+                                "conditions": [
+                                    {
+                                        "name": "space_hyper_pressed",
+                                        "type": "variable_if",
+                                        "value": 1
+                                    }
+                                ],
+                                "from": {
+                                    "key_code": "grave_accent_and_tilde",
+                                    "modifiers": {
+                                        "mandatory": ["right_option"],
+                                        "optional": ["any"]
+                                    }
+                                },
+                                "to": [{ "key_code": "grave_accent_and_tilde" }],
+                                "type": "basic"
+                            },
+                            {
+                                "conditions": [
+                                    {
+                                        "name": "space_hyper_pressed",
+                                        "type": "variable_if",
+                                        "value": 1
+                                    }
+                                ],
+                                "from": {
+                                    "key_code": "grave_accent_and_tilde",
+                                    "modifiers": { "optional": ["any"] }
+                                },
+                                "to": [
+                                    {
+                                        "set_variable": {
+                                            "name": "space_hyper_pressed",
+                                            "value": 2
+                                        }
+                                    },
+                                    {
+                                        "key_code": "grave_accent_and_tilde",
+                                        "modifiers": ["right_command"]
+                                    },
+                                    {
+                                        "modifiers": ["right_command"],
+                                        "sticky_modifier": { "right_command": "on" }
+                                    }
+                                ],
+                                "type": "basic"
+                            },
+                            {
+                                "conditions": [
+                                    {
+                                        "name": "space_hyper_pressed",
+                                        "type": "variable_if",
+                                        "value": 2
+                                    }
+                                ],
+                                "from": {
+                                    "key_code": "grave_accent_and_tilde",
+                                    "modifiers": { "optional": ["any"] }
+                                },
+                                "to": [
+                                    {
+                                        "key_code": "grave_accent_and_tilde",
                                         "modifiers": ["right_command"]
                                     },
                                     {
