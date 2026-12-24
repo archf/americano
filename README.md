@@ -47,54 +47,8 @@ See `make help` for more.
 
 ### MacOS
 
-Run `make osx`.
-
-This will:
-    - install the layout
-    - install DefaultKeyBinding.Dict config
-    - install Kanata binary/config and Hammerspoon app-aware companion
-
-Kanata does not start automatically. For driver setup, permissions,
-keyboard-grabber switchover, Linux Space→Meta setup, and timing/Hyper knobs:
-see [Kanata setup](kanata/README.md).
-
-Top-level component commands are `make kanata-install`, `make kanata-uninstall`,
-`make hammerspoon-install`, and `make hammerspoon-uninstall`.
-Maintenance commands live in standalone Makefiles: `make -C kanata help` and
-`make -C osx/hammerspoon help`. Kanata and Hammerspoon install independently;
-`make osx` installs both.
-See [Hammerspoon setup](osx/hammerspoon/README.md) for its config, Spoons, and
-optional Kanata bridge.
-
-With the Karabiner config in `osx/karabiner/karabiner.json`, tapping either
-Option key alone within 250 ms sends plain F15 on release. Hammerspoon routes
-F15 to ChatGPT/Gemini dictation; elsewhere it reaches OpenWhispr's F15 hotkey.
-Option stays a modifier for chords, including slow ones. Another key, mouse
-button, scroll event, or a longer hold cancels the tap. Lazy Option output
-suppresses standalone Option events, avoiding a second Hammerspoon tap route.
-Existing Ctrl/F15 mappings are unchanged. OpenWhispr must use toggle mode for
-these tap-generated F15 strokes to start and stop recording.
-
-Component tests run independently:
-
-```sh
-make -C kanata test
-make -C osx/hammerspoon test
-python3 -m unittest discover -s osx/karabiner/tests -p 'test_*.py'
-python3 -m unittest discover -s tests -p 'test_*.py'
-```
-
-Root tests verify install/uninstall dispatch and component isolation. The generic
-`make/common.mk` supplies shared help/link safety; neither component includes or
-invokes the root Makefile or another component's Makefile.
-
-Until the Kanata switchover, the Karabiner `archf` profile includes Americano
-home-row modifiers: **a/p → Ctrl**, **r/d → Option**, **t/u → Shift**.
-It also mirrors Kanata's **hold l/i → opposite-hand navigation** while waiting
-for Kanata 1.13: Ctrl-arrows for panes; add Space or t/d for OS focus; Shift
-resizes panes or moves OS windows. Kanata uses the same HRM positions, with Alt
-instead of Option on Linux. See
-[home-row mapping and temporary Karabiner limits](kanata/README.md#home-row-modifiers).
+Run `make osx`. This copies the layout to `~/Library/Keyboard Layouts`. Log out
+and back in, then add it in System Settings → Keyboard → Input Sources.
 
 ## Gnome related configuration
 

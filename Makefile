@@ -1,5 +1,4 @@
 XKB_CONFIG_PATH = ~/.config/xkb
-MAKEFILE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
 .PHONY: help
 help: ## Show this help menu.
@@ -61,54 +60,11 @@ install-interception: interception-deps interception-space2meta ## Install inter
 	sudo systemctl enable --now udevmon.service
 	sudo systemctl status udevmon.service
 
-##@ Kanata
-
-.PHONY: kanata-install kanata-uninstall
-kanata-install: ## Install Kanata binary and config (does not start remapping).
-	@$(MAKE) -C "$(MAKEFILE_DIR)kanata" install
-
-kanata-uninstall: ## Remove Kanata binary/user service and restore config backup.
-	@$(MAKE) -C "$(MAKEFILE_DIR)kanata" uninstall
-
-##@ Hammerspoon
-
-.PHONY: hammerspoon-install hammerspoon-uninstall
-hammerspoon-install: ## Link Hammerspoon config; preserve existing config as .bak.
-	@$(MAKE) -C "$(MAKEFILE_DIR)osx/hammerspoon" install
-
-hammerspoon-uninstall: ## Remove Hammerspoon config link and restore config backup.
-	@$(MAKE) -C "$(MAKEFILE_DIR)osx/hammerspoon" uninstall
-
 ##@ MacOS
 
 .PHONY: osx
-osx: kanata-install hammerspoon-install ## Install layout, Kanata configuration, and Hammerspoon companion on macOS.
-	mkdir -p ~/Library/KeyBindings
-	cp osx/DefaultKeyBinding.Dict ~/Library/KeyBindings/DefaultKeyBinding.Dict
+osx: ## Install layout on macOS.
 	sudo rsync -r osx/americano.bundle ~/Library/Keyboard\ Layouts
-
-# Karabiner-Elements will fail to detect configuration file changes and reload
-# the configuration if karabiner.json is a symbolic link
-#		=> Ensure you create a symbolic link to the ~/.config/karabiner
-# NOTE: on installation of Karabiner, ~/.config/karabiner will exist
-.PHONY: karabiner karabiner-generate karabiner-check
-karabiner-generate: ## Regenerate Karabiner HRM/NAV assets and selected profile from Python.
-	@python3 osx/karabiner/generate_home_row_mods.py
-
-karabiner-check: ## Check generated Karabiner HRM/NAV assets and profile without writing.
-	@python3 osx/karabiner/generate_home_row_mods.py --check
-
-karabiner: | ~/.config/karabiner.bak ~/.config/karabiner ## Install Karabiner configuration.
-
-~/.config/karabiner.bak:
-	@mv $(basename $@) $@
-
-~/.config/karabiner:
-	@ln -sf $(CURDIR)/osx/$(@F) $@
-
-# cp -r osx/karabiner ~/.config/
-# @mkdir -p ~/.config/karabiner/assets/complex_modifications
-# cp karabiner.d/* ~/.config/karabiner/assets/complex_modifications/
 
 # sudo install udevmon.yaml /etc/interception/udevmon.yaml
 # sudo install -D leftctrl.yaml /etc/interception/dual-function-keys/leftctrl.yaml
