@@ -24,6 +24,8 @@
 ;; - Browser Option+1..9 -> Command+number; only number rules match bundle prefixes.
 ;; - Insert -> Ctrl+Shift+V in Alacritty, Command+V elsewhere.
 ;; - Slack Home/End -> Ctrl+A/Ctrl+K; Finder Delete -> Command+Backspace.
+;; - OpenCode Caps or Right Command + ` -> Ctrl+`, Backspace -> Option+Backspace;
+;;   Caps + Left/Right/Delete -> Option+same (Ubuntu Ctrl word editing).
 ;; Disabled Shift+Space, long dictation, Tab/Mission Control, mouse-fix,
 ;; and Shift/Shift rules stay disabled. Simple mods are folded into final actions.
 ;; Source USB exclusions 1423:37904 / 1452:34304 need exact name translation below.
@@ -123,6 +125,34 @@
     ((and rmet (not lmet lctl rctl lalt ralt lsft rsft))) (unmod (rmet) lctl pgdn) break
     () pgdn break)
 )
+
+;; OpenCode desktop: only what Desktop also does on Ubuntu with Caps=Ctrl.
+;; Caps Command or effective Right Command alone: ` -> Ctrl+` (terminal toggle),
+;; Backspace -> Option+Backspace (delete previous word). Caps Command alone:
+;; Left/Right/Delete -> Option+same (word motion; Shift extends). Right Command
+;; arrows keep Ctrl+arrows for Spaces. Physical left Command never matches
+;; (input real caps). Desktop has no Ctrl+A/E/K/U line editing off macOS.
+(deftemplate opencode-command (name key action)
+  (defalias $name
+    (switch
+      ((and (or (and (input real caps) lmet (not rmet)) (and rmet (not lmet)))
+            (not lctl rctl lalt ralt lsft rsft)))
+        $action break
+      () $key break))
+)
+(t! opencode-command opencode-bspc bspc (unmod (lmet rmet) lalt bspc))
+;; Otherwise ` keeps its Space+` cycling.
+(t! opencode-command opencode-grave @grv (unmod (lmet rmet) lctl grv))
+(deftemplate opencode-word (name key fallback)
+  (defalias $name
+    (switch
+      ((and (input real caps) lmet (not rmet lctl rctl lalt ralt)))
+        (unmod (lmet) lalt $key) break
+      () $fallback break))
+)
+(t! opencode-word opencode-left left @left)
+(t! opencode-word opencode-right right @right)
+(t! opencode-word opencode-del del del)
 
 (deftemplate browser-tap (name key)
   (defalias $name
@@ -244,6 +274,11 @@
 (deflayermap (browser-tabs)
   1 @browser-1 2 @browser-2 3 @browser-3 4 @browser-4 5 @browser-5
   6 @browser-6 7 @browser-7 8 @browser-8 9 @browser-9
+)
+
+(deflayermap (opencode)
+  grv @opencode-grave bspc @opencode-bspc
+  left @opencode-left right @opencode-right del @opencode-del
 )
 
 (deflayermap (slack)

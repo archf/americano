@@ -201,6 +201,7 @@ class BehaviorTests(unittest.TestCase):
             "editor",
             "slack",
             "finder",
+            "opencode",
         ]:
             for shift, modifier in [("lsft", "LShift"), ("rsft", "RShift")]:
                 with self.subTest(layer=layer, shift=shift):
@@ -261,6 +262,7 @@ class BehaviorTests(unittest.TestCase):
             "editor",
             "slack",
             "finder",
+            "opencode",
         ]:
             for delay in [10, 200]:
                 for shift, modifier in [
@@ -469,6 +471,7 @@ class BehaviorTests(unittest.TestCase):
             "editor",
             "slack",
             "finder",
+            "opencode",
         ]:
             for modifier in ["lalt", "ralt"]:
                 with self.subTest(layer=layer, modifier=modifier):
@@ -593,6 +596,82 @@ class BehaviorTests(unittest.TestCase):
             with self.subTest(layer=layer, key=key):
                 self.assertEqual(
                     self.output("macos", f"ls:{layer} d:{key} t:30 u:{key}"), expected
+                )
+
+    def test_mac_opencode_matches_ubuntu_ctrl_editing(self):
+        # Only what OpenCode Desktop also does on Ubuntu with Caps=Ctrl.
+        for key, output in [
+            ("grv", ("Grave", {"LCtrl"})),
+            ("bspc", ("BSpace", {"LAlt"})),
+        ]:
+            with self.subTest(key=key):
+                sequence = f"t:300 d:caps t:20 d:{key} t:20 u:{key} u:caps"
+                self.assertEqual(
+                    self.presses("macos", f"ls:opencode {sequence}"),
+                    [(output[0], frozenset(output[1]))],
+                )
+                # Effective Right Command (physical right Option) mirrors Caps.
+                self.assertEqual(
+                    self.presses(
+                        "macos",
+                        f"ls:opencode t:300 d:ralt t:20 d:{key} t:20 u:{key} u:ralt",
+                    ),
+                    [(output[0], frozenset(output[1]))],
+                )
+        # Caps + arrows/Delete -> Option word motion; Shift extends.
+        for key, name in [("left", "Left"), ("right", "Right"), ("del", "Delete")]:
+            for shift, extra in [("", set()), ("d:lsft ", {"LShift"})]:
+                with self.subTest(key=key, shift=bool(shift)):
+                    release = "u:lsft " if shift else ""
+                    self.assertEqual(
+                        self.presses(
+                            "macos",
+                            f"ls:opencode t:300 d:caps {shift}t:20 d:{key} t:20 "
+                            f"u:{key} {release}u:caps",
+                        ),
+                        [(name, frozenset({"LAlt", *extra}))],
+                    )
+            # Physical Command and other layers keep Command.
+            for prefix, layer in [("d:lalt", "opencode"), ("d:caps", "base")]:
+                with self.subTest(key=key, prefix=prefix, layer=layer):
+                    release = prefix.replace("d:", "u:")
+                    self.assertEqual(
+                        self.presses(
+                            "macos",
+                            f"ls:{layer} t:300 {prefix} t:20 d:{key} t:20 "
+                            f"u:{key} {release}",
+                        ),
+                        [(name, frozenset({"LGui"}))],
+                    )
+        # Right Command + arrows keeps Ctrl+arrows (Spaces).
+        for key, name in [("left", "Left"), ("right", "Right")]:
+            with self.subTest(key=key, right_command=True):
+                self.assertEqual(
+                    self.presses(
+                        "macos",
+                        f"ls:opencode t:300 d:ralt t:20 d:{key} t:20 u:{key} u:ralt",
+                    ),
+                    [(name, frozenset({"LCtrl"}))],
+                )
+        # Former readline keys (Americano a/e/k/u/w) keep Command.
+        for key in ["a", "k", "p", "j", "w"]:
+            with self.subTest(key=key):
+                self.assertEqual(
+                    self.presses(
+                        "macos",
+                        f"ls:opencode t:300 d:caps t:20 d:{key} t:20 u:{key} u:caps",
+                    ),
+                    [(key.upper(), frozenset({"LGui"}))],
+                )
+        # Option + Americano b/t/d types Option+letter again.
+        for key in ["b", "f", "l"]:
+            with self.subTest(key=key, option=True):
+                self.assertEqual(
+                    self.presses(
+                        "macos",
+                        f"ls:opencode t:300 d:lmet t:20 d:{key} t:20 u:{key} u:lmet",
+                    ),
+                    [(key.upper(), frozenset({"LAlt"}))],
                 )
 
     def test_browser_numbers_and_non_forwarded_keys(self):

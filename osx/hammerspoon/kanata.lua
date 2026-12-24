@@ -14,6 +14,7 @@ local layers = {
   ["org.alacritty"] = "alacritty",
   ["com.tinyspeck.slackmacgap"] = "slack",
   ["com.apple.finder"] = "finder",
+  ["ai.opencode.desktop"] = "opencode",
 }
 local overlays = {
   ["nav-left"] = true, ["nav-right"] = true,
@@ -91,7 +92,8 @@ function M.start()
           end
           -- Do not enable the companion against the Linux config or another server.
           bridge.ready = found.base and found.browser and found["browser-tabs"] and found.terminal
-              and found.alacritty and found.editor and found.slack and found.finder or false
+              and found.alacritty and found.editor and found.slack and found.finder
+              and found.opencode or false
           syncLayer(true)
         elseif message.CurrentLayerName then
           if not overlays[message.CurrentLayerName.name]

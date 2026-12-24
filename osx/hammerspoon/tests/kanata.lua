@@ -82,7 +82,8 @@ for bundle, layer in pairs({
   ["com.google.Chrome"] = "browser", ["org.mozilla.firefox"] = "browser",
   ["org.alacritty"] = "alacritty", ["com.apple.Terminal"] = "terminal",
   ["com.googlecode.iterm2"] = "terminal", ["com.apple.finder"] = "finder",
-  ["com.tinyspeck.slackmacgap"] = "slack", ["unknown"] = "base",
+  ["com.tinyspeck.slackmacgap"] = "slack", ["ai.opencode.desktop"] = "opencode",
+  ["unknown"] = "base",
 }) do
   assert(M.layerForApp(app(bundle)) == layer)
 end
@@ -97,7 +98,9 @@ local socket = sockets[#sockets]
 assert(not bridge.ready)
 socket:establish()
 assert(socket.writes[1].RequestLayerNames)
-local names = { "base", "browser", "browser-tabs", "terminal", "alacritty", "editor", "slack", "finder" }
+local names = {
+  "base", "browser", "browser-tabs", "terminal", "alacritty", "editor", "slack", "finder", "opencode",
+}
 socket:receive({ LayerNames = { names = names } })
 assert(bridge.ready)
 assert(socket.writes[#socket.writes].ChangeLayer.new == "browser")

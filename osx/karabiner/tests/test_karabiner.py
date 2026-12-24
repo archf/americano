@@ -29,6 +29,122 @@ class KarabinerTests(unittest.TestCase):
             if rule.get("enabled", True)
         ]
 
+    def test_opencode_matches_ubuntu_ctrl_editing(self):
+        rule = next(r for r in self.rules if r["description"].startswith("[OpenCode]"))
+        index = self.rules.index(rule)
+        caps_to_command = next(
+            i
+            for i, r in enumerate(self.rules)
+            if r["description"].startswith("[MOD] left_control to left_command")
+        )
+        # The generic Caps->Cmd rule would otherwise claim Caps first.
+        self.assertLess(index, caps_to_command)
+        app = {
+            "type": "frontmost_application_if",
+            "bundle_identifiers": ["^ai\\.opencode\\.desktop$"],
+        }
+        flag = "opencode_caps_command"
+        flagged = [app, {"type": "variable_if", "name": flag, "value": 1}]
+        caps, *keys = rule["manipulators"]
+        self.assertEqual(caps["from"]["key_code"], "left_control")
+        self.assertEqual(caps["conditions"], [app])
+        self.assertEqual(
+            caps["to"],
+            [
+                {"set_variable": {"name": flag, "value": 1}},
+                {"key_code": "left_command"},
+            ],
+        )
+        self.assertEqual(
+            caps["to_after_key_up"], [{"set_variable": {"name": flag, "value": 0}}]
+        )
+        self.assertEqual(caps["to_if_alone"], [{"key_code": "escape"}])
+
+        # Only what OpenCode Desktop also does on Ubuntu with Caps=Ctrl:
+        # ` toggles the terminal and Backspace deletes the previous word, from
+        # Caps or Right Command. Caps + arrows/Delete move or delete by word
+        # (Shift extends). Readline a/e/k/u and Option+b/t/d are gone: Desktop
+        # has no Ctrl+A/E/K/U line editing off macOS.
+        shared = {
+            "grave_accent_and_tilde": [
+                {"key_code": "grave_accent_and_tilde", "modifiers": ["left_control"]}
+            ],
+            "delete_or_backspace": [
+                {"key_code": "delete_or_backspace", "modifiers": ["left_option"]}
+            ],
+        }
+        caps_only = {
+            "left_arrow": (["shift", "caps_lock"], "left_arrow"),
+            "right_arrow": (["shift", "caps_lock"], "right_arrow"),
+            "delete_forward": (["caps_lock"], "delete_forward"),
+        }
+        by_modifier = {}
+        for manipulator in keys:
+            mandatory = tuple(manipulator["from"]["modifiers"]["mandatory"])
+            by_modifier.setdefault(mandatory, {})[
+                manipulator["from"]["key_code"]
+            ] = manipulator
+        self.assertEqual(set(by_modifier), {("left_command",), ("right_command",)})
+        left = by_modifier[("left_command",)]
+        right = by_modifier[("right_command",)]
+        self.assertEqual(set(left), {*shared, *caps_only})
+        self.assertEqual(set(right), set(shared))
+        for key, to in shared.items():
+            for command, manipulator, conditions in [
+                ("left_command", left[key], flagged),
+                ("right_command", right[key], [app]),
+            ]:
+                with self.subTest(command=command, key=key):
+                    self.assertEqual(manipulator["to"], to)
+                    self.assertEqual(manipulator["conditions"], conditions)
+                    # No optional Shift: Shift chords keep Cmd shortcuts.
+                    self.assertEqual(
+                        manipulator["from"]["modifiers"]["optional"], ["caps_lock"]
+                    )
+        for key, (optional, out) in caps_only.items():
+            with self.subTest(key=key):
+                manipulator = left[key]
+                self.assertEqual(
+                    manipulator["to"], [{"key_code": out, "modifiers": ["left_option"]}]
+                )
+                self.assertEqual(manipulator["conditions"], flagged)
+                self.assertEqual(manipulator["from"]["modifiers"]["optional"], optional)
+
+        # Right Command + arrows keeps its earlier Ctrl+arrows rule (Spaces).
+        right_arrows = next(
+            r
+            for r in self.rules[:index]
+            if r["description"].startswith("[MOD] right_command to control with")
+        )
+        self.assertTrue(
+            any(
+                m["from"].get("key_code") == "left_arrow"
+                and "right_command" in m["from"]["modifiers"].get("mandatory", [])
+                for m in right_arrows["manipulators"]
+            )
+        )
+
+        # Earlier idle-state rules (HRM roles) must let Caps Command chords through.
+        claimed = {"any", "command", "left_command"}
+        for earlier in self.rules[:index]:
+            for manipulator in earlier["manipulators"]:
+                if manipulator["from"].get("key_code") not in {"left_control", *left}:
+                    continue
+                # Skip held-state followers and rules scoped to other apps.
+                if any(
+                    (c["type"] == "variable_if" and c["value"] != 0)
+                    or c["type"] == "frontmost_application_if"
+                    for c in manipulator.get("conditions", [])
+                ):
+                    continue
+                modifiers = manipulator["from"].get("modifiers", {})
+                allowed = {
+                    *modifiers.get("mandatory", []),
+                    *modifiers.get("optional", []),
+                }
+                with self.subTest(rule=earlier["description"]):
+                    self.assertFalse(allowed & claimed)
+
     def test_option_taps_emit_plain_f15_and_preserve_chords(self):
         rule = next(
             rule
@@ -305,6 +421,14 @@ class KarabinerTests(unittest.TestCase):
         )
         return space["parameters"]["basic.to_if_held_down_threshold_milliseconds"]
 
+    def space_tap_ms(self):
+        space = next(
+            m
+            for m in self.held_space_rule()["manipulators"]
+            if m["from"].get("key_code") == "spacebar"
+        )
+        return space["parameters"]["basic.to_if_alone_timeout_milliseconds"]
+
     def test_space_gate_structure_keeps_local_timing_and_instant_tab(self):
         hold_ms = self.space_hold_ms()
         rule = self.held_space_rule()
@@ -313,9 +437,11 @@ class KarabinerTests(unittest.TestCase):
             m for m in rule["manipulators"] if m["from"]["key_code"] == "spacebar"
         )
         tab = next(m for m in rule["manipulators"] if m["from"]["key_code"] == "tab")
+        # Slow lone presses on the built-in keyboard exceed the Hyper gate.
+        self.assertGreater(self.space_tap_ms(), hold_ms)
         gate = {
             "basic.to_delayed_action_delay_milliseconds": hold_ms,
-            "basic.to_if_alone_timeout_milliseconds": hold_ms,
+            "basic.to_if_alone_timeout_milliseconds": self.space_tap_ms(),
             "basic.to_if_held_down_threshold_milliseconds": hold_ms,
         }
         self.assertEqual(
@@ -415,6 +541,15 @@ class KarabinerTests(unittest.TestCase):
         ] += 1
         with self.assertRaisesRegex(ValueError, "local hold gate"):
             HRM.validate_space_rule(broken)
+        gate = self.space_hold_ms()
+        for tap in [gate - 1, True, str(gate), None]:
+            broken = json.loads(json.dumps(rule))
+            broken["manipulators"][-1]["parameters"][
+                "basic.to_if_alone_timeout_milliseconds"
+            ] = tap
+            with self.subTest(tap=tap):
+                with self.assertRaisesRegex(ValueError, "tap timeout"):
+                    HRM.validate_space_rule(broken)
         broken = json.loads(json.dumps(rule))
         del broken["manipulators"][-1]["to_delayed_action"]["to_if_canceled"][0][
             "conditions"
@@ -478,10 +613,32 @@ class KarabinerTests(unittest.TestCase):
         self.assertEqual(h.events, [("j", frozenset({"right_option", "command"}))])
         self.assert_clean_space(h)
 
-        # Gate passed with no chord: no stray Space replay after release.
+        # Slow lone press past the gate but within the tap timeout: Space,
+        # without the lazy Hyper modifiers.
+        for held in [self.space_hold_ms(), self.space_tap_ms() - 1]:
+            with self.subTest(held=held):
+                h = self.space_harness()
+                h.down("spacebar")
+                h.wait(held)
+                h.up("spacebar")
+                self.assertEqual(h.events, [("spacebar", frozenset())])
+                self.assert_clean_space(h)
+
+        # Slow press that becomes a chord after the gate: Hyper only, no Space.
         h = self.space_harness()
         h.down("spacebar")
-        h.wait(self.space_hold_ms())
+        h.wait(self.space_hold_ms() + 60)
+        h.down("j")
+        h.up("j")
+        h.wait(self.space_tap_ms())
+        h.up("spacebar")
+        self.assertEqual(h.events, [("j", frozenset({"right_option", "command"}))])
+        self.assert_clean_space(h)
+
+        # Tap timeout passed with no chord: no stray Space after release.
+        h = self.space_harness()
+        h.down("spacebar")
+        h.wait(self.space_tap_ms())
         h.up("spacebar")
         self.assertEqual(h.events, [])
         self.assert_clean_space(h)

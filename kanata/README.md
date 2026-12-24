@@ -165,7 +165,7 @@ describes those jobs and affected shortcuts.
 
 The macOS client contract is newline-delimited JSON over `127.0.0.1:5829`, the
 app layers `base`, `browser`, `browser-tabs`, `terminal`, `alacritty`, `editor`,
-`slack`, and `finder`, and virtual key `mouse-chord` (no output; cancels pending
+`slack`, `finder`, and `opencode`, and virtual key `mouse-chord` (no output; cancels pending
 modifier-alone actions). Keep `nav-left` / `nav-right` overlays intact when
 syncing app context. This protocol does not require a shared repository or
 cross-component install/test targets.
@@ -349,7 +349,11 @@ make karabiner-check
 Rule: [`osx/karabiner/karabiner.json`](../osx/karabiner/karabiner.json).
 
 - Hyper activates via `to_if_held_down` after the rule's local hold gate (140 ms);
-  Kanata's `space-hold-ms` is separate. Keep the rule's three timeouts equal.
+  Kanata's `space-hold-ms` is separate. Keep the held-down and delayed-action
+  timeouts equal to the gate.
+- A lone Space press released within the tap timeout (`to_if_alone`, 400 ms)
+  types Space even after the gate; Hyper is lazy and posts nothing without a
+  chord. This tolerates slow presses on the built-in keyboard.
 - Space+Tab/backtick before the gate activates Command immediately on key-down;
   no Space replay. Each key sends Cmd+same key, then re-arms sticky right Command
   (non-modifier keys consume sticky modifiers). Command stays down between taps
@@ -367,15 +371,16 @@ Rule: [`osx/karabiner/karabiner.json`](../osx/karabiner/karabiner.json).
   2 = early-chord Command. Tab/backtick handlers must precede the Space manipulator
   so either early chord selects state 2 before delayed cancellation checks state 1.
 - Other key within gate: cancels Hyper for that press; replays plain Space in either release order.
-- Quick Space-only tap: Space. Hold past gate without chord: leaves nothing behind.
+- Space-only press within the tap timeout: Space. Hold past the tap timeout
+  without chord: leaves nothing behind.
 - Holding past gate after early chord disarm cannot activate Hyper; release/repress Space.
 - `to_after_key_up` clears early-chord sticky Command, then resets the guard;
   Space tap resets the guard before `halt`.
   Do not add `key_up_value: 0` to the initial guard: Karabiner releases initial `to`
   outputs before evaluating `to_if_held_down`, clearing the guard and suppressing Hyper.
   Regression tests model this order.
-- `make karabiner-generate`/`make karabiner-check` validate equal positive local
-  timeouts, held-only Hyper, typing replay, Tab/backtick priority, release cleanup.
+- `make karabiner-generate`/`make karabiner-check` validate a positive local gate,
+  a tap timeout at least as long, held-only Hyper, typing replay, Tab/backtick priority, release cleanup.
   [`osx/karabiner/tests/test_karabiner.py`](../osx/karabiner/tests/test_karabiner.py) covers taps, rolls, held chords,
   early/repeated/mixed Tab/backtick, Shift changes, both release orders, leftovers.
   Verify real ordering in Karabiner-EventViewer and macOS app/window cycling.

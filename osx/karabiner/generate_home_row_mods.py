@@ -17,10 +17,13 @@ Unlike a lazy modifier alone, pending opposite-hand input can replay typing roll
 # - basic.simultaneous_threshold_milliseconds (50 in generate_rule below):
 #   maximum press gap for same-hand HRM pairs/triples. Raise it for easier
 #   modifier combinations; lower it to avoid capturing ordinary typing rolls.
-# - Space2Hyper's three parameters in karabiner.json (currently 140): independent
-#   of Kanata's space-hold-ms. The validator requires equal positive timeouts,
-#   held-only Hyper, plain typing replay, and immediate Space+Tab/backtick with
-#   Command held until Space release. Tune this manually maintained rule in place.
+# - Space2Hyper's parameters in karabiner.json: independent of Kanata's
+#   space-hold-ms. The hold gate (held-down and delayed-action, currently 140)
+#   sets when Hyper arms; the tap timeout (to_if_alone, currently 400) lets a
+#   slow lone press still type Space. The validator requires a positive gate, a
+#   tap timeout >= gate, held-only Hyper, plain typing replay, and immediate
+#   Space+Tab/backtick with Command held until Space release. Tune this manually
+#   maintained rule in place.
 # hrm-idle-ms, nav-idle-ms and letter-repress-ms are Kanata-only guards; changing
 # them has no effect on these Karabiner rules. No other manually maintained
 # karabiner.json rules (Fn, simple modifications) are timed or validated here.
@@ -660,20 +663,26 @@ def validate_space_rule(rule: dict) -> None:
     )
     if space is None:
         raise ValueError("Space2Hyper needs one bare spacebar manipulator")
-    gate = space.get("parameters", {}).get(
-        "basic.to_if_held_down_threshold_milliseconds"
-    )
+    parameters = space.get("parameters", {})
+    gate = parameters.get("basic.to_if_held_down_threshold_milliseconds")
     if type(gate) is not int or gate <= 0:
         raise ValueError("Space2Hyper gate must be a positive integer")
+    # Hyper is lazy, so a lone press released after the gate can still type
+    # Space. A longer tap timeout tolerates slow thumbs without delaying Hyper.
+    tap = parameters.get("basic.to_if_alone_timeout_milliseconds")
+    if type(tap) is not int or tap < gate:
+        raise ValueError(
+            f"Space2Hyper tap timeout must be an integer >= its hold gate: {tap!r}"
+        )
     expected = {
         "basic.to_delayed_action_delay_milliseconds": gate,
-        "basic.to_if_alone_timeout_milliseconds": gate,
+        "basic.to_if_alone_timeout_milliseconds": tap,
         "basic.to_if_held_down_threshold_milliseconds": gate,
     }
-    if space.get("parameters") != expected:
+    if parameters != expected:
         raise ValueError(
-            "Space2Hyper timeouts must equal its local hold gate: "
-            f"{space.get('parameters')} != {expected}"
+            "Space2Hyper delayed action must equal its local hold gate: "
+            f"{parameters} != {expected}"
         )
     if space.get("to") != [
         {

@@ -73,6 +73,7 @@ These mappings select rules defined in Kanata's `macos.kbd`, not in Hammerspoon:
 | Executable `/usr/local/bin/nvim-qt` | `editor` |
 | Slack | `slack` |
 | Finder and Finder bundle-prefix matches | `finder` |
+| OpenCode desktop | `opencode` |
 | Other apps or no foreground app | `base` |
 
 App-layer selection enables these keyboard differences:
@@ -90,6 +91,13 @@ App-layer selection enables these keyboard differences:
 - In `alacritty`, Insert sends Ctrl+Shift+V instead of Command+V.
 - In `slack`, Home/End sends Ctrl+A / Ctrl+K.
 - In `finder`, Delete sends Command+Backspace.
+- In `opencode`, keys match what OpenCode Desktop does on Ubuntu with Caps as
+  Ctrl. Caps or Right Command alone + ` sends Ctrl+` (terminal toggle) and
+  + Backspace sends Option+Backspace (delete previous word). Caps alone +
+  Left/Right/Delete sends Option+same (word motion or delete; Shift extends).
+  Right Command + arrows keeps Ctrl+arrows. Other Caps chords, including
+  Americano a/e/k/u, keep Command: Desktop has no Ctrl+A/E/K/U line editing
+  outside macOS.
 
 The bridge also checks the selected layer once per second and resyncs after a
 config reload. It does not overwrite held `nav-left` / `nav-right` overlays.
@@ -132,7 +140,7 @@ The runtime contract is newline-delimited JSON over TCP, not shared files:
 
 | Message | Contract |
 | --- | --- |
-| `{"RequestLayerNames":{}}` | Server replies with `LayerNames.names`; bridge requires `base`, `browser`, `browser-tabs`, `terminal`, `alacritty`, `editor`, `slack`, and `finder` before enabling routing/mouse jobs. |
+| `{"RequestLayerNames":{}}` | Server replies with `LayerNames.names`; bridge requires `base`, `browser`, `browser-tabs`, `terminal`, `alacritty`, `editor`, `slack`, `finder`, and `opencode` before enabling routing/mouse jobs. |
 | `{"ChangeLayer":{"new":"browser"}}` | Select the app-specific base layer (`browser` shown as an example). |
 | `{"RequestCurrentLayerName":{}}` | Server replies with `CurrentLayerName.name`; held `nav-left` / `nav-right` overlays are left alone. |
 | `{"ActOnFakeKey":{"name":"mouse-chord","action":"Tap"}}` | Notify Kanata of a mouse chord; matching virtual key must exist. |
