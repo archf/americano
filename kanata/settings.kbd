@@ -25,6 +25,9 @@
   ;; keeps it chord-driven. An isolated hold beyond 65.535 seconds becomes Ctrl.
   ;; No prior-idle gate: Caps must support Ctrl chords during fast typing.
   linux-caps-hold-ms 65535
+  ;; Linux left Alt: released alone within this window -> Pause (dictation);
+  ;; held longer, or pressed with another key or mouse button -> Alt.
+  linux-alt-tap-ms   250
 
   ;; Prior quiet time required before a/p/r/d/t/u can become modifiers.
   ;; Recent typing forces the letter even if held beyond hrm-hold-ms.

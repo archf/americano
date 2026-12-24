@@ -370,6 +370,72 @@ class BehaviorTests(unittest.TestCase):
             ["↓K464", "↑K464"],
         )
 
+    def test_linux_left_alt_tap_sends_only_pause(self):
+        self.assertEqual(
+            self.output("linux", "t:300 d:lalt t:100 u:lalt"), ["↓Pause", "↑Pause"]
+        )
+        self.assertEqual(
+            self.output("linux", "t:300 d:lalt t:300 u:lalt"), ["↓LAlt", "↑LAlt"]
+        )
+        self.assertEqual(
+            self.output("linux", "t:300 d:ralt t:100 u:ralt"), ["↓RAlt", "↑RAlt"]
+        )
+
+    def test_linux_left_alt_chords_stay_alt(self):
+        for key, output in [("tab", "Tab"), ("f4", "F4"), ("a", "A"), ("s", "S")]:
+            for release in [f"u:{key} t:20 u:lalt", f"u:lalt t:20 u:{key}"]:
+                with self.subTest(key=key, release=release):
+                    self.assertEqual(
+                        self.presses(
+                            "linux", f"t:300 d:lalt t:30 d:{key} t:30 {release}"
+                        ),
+                        [(output, frozenset({"LAlt"}))],
+                    )
+        for key, output in [("lctl", "LCtrl"), ("lsft", "LShift"), ("lmet", "LGui")]:
+            with self.subTest(first=key):
+                self.assertEqual(
+                    self.output(
+                        "linux", f"t:300 d:{key} t:30 d:lalt t:100 u:lalt t:20 u:{key}"
+                    ),
+                    [f"↓{output}", "↓LAlt", "↑LAlt", f"↑{output}"],
+                )
+
+    def test_linux_left_alt_quick_click_is_not_a_tap(self):
+        for button in ["mlft", "mmid", "mrgt"]:
+            with self.subTest(button=button):
+                self.assertEqual(
+                    self.output(
+                        "linux", f"t:300 d:lalt t:30 d:{button} t:30 u:{button} u:lalt"
+                    ),
+                    ["↓LAlt", "↑LAlt"],
+                )
+
+    def test_linux_left_alt_during_drag_or_nav_is_not_a_tap(self):
+        for held in ["mlft", "mmid", "mrgt", "e", "i"]:
+            with self.subTest(held=held):
+                self.assertEqual(
+                    self.output(
+                        "linux", f"t:300 d:{held} t:300 d:lalt t:100 u:lalt t:20 u:{held}"
+                    ),
+                    ["↓LAlt", "↑LAlt"],
+                )
+
+    def test_linux_left_alt_with_home_row_alt_is_not_a_tap(self):
+        for held in ["s", "l"]:
+            with self.subTest(held=held):
+                self.assertNotIn(
+                    "↓Pause",
+                    self.output(
+                        "linux", f"t:300 d:{held} t:300 d:lalt t:100 u:lalt t:20 u:{held}"
+                    ),
+                )
+
+    def test_linux_mouse_buttons_are_mapped(self):
+        # The simulator feeds unmapped buttons to the state machine too, unlike
+        # the real evdev loop, so check the opt-in in the config itself.
+        config = (KANATA / "linux.kbd").read_text()
+        self.assertIn("mlft mlft mmid mmid mrgt mrgt", config)
+
     def test_linux_other_keys_are_unchanged(self):
         for key, output in [
             ("esc", "Escape"),
@@ -528,8 +594,8 @@ class BehaviorTests(unittest.TestCase):
         for modifier, delay in [
             ("caps", 20),
             ("rctl", 20),
-            ("a", 200),
-            (";", 200),
+            ("a", 230),
+            (";", 230),
             (";", 20),
         ]:
             for release in [f"u:r u:{modifier}", f"u:{modifier} t:20 u:r"]:

@@ -17,6 +17,14 @@
   ;; Resolve Ctrl as soon as another key is pressed. No prior-idle guard:
   ;; Caps must remain usable for Ctrl chords while typing.
   caps (tap-hold-press 0 $linux-caps-hold-ms esc lctl)
+  ;; Left Alt alone sends Pause, Hex's dictation shortcut. Alt itself is held
+  ;; back until the press is known not to be a tap: a lone Alt opens app menus.
+  ;; With a modifier, mouse button or NAV already held it is plain Alt.
+  alt (switch
+    (lctl rctl lsft rsft lalt ralt lmet rmet
+     (input real mlft) (input real mmid) (input real mrgt)
+     (layer nav-right) (layer nav-left)) lalt break
+    () (tap-hold-press 0 $linux-alt-tap-ms pause lalt) break)
   space (tap-hold-release $space-repress-ms $space-hold-ms spc $space-action-linux
           (require-prior-idle $space-idle-ms))
   ;; Delay Escape until Fn has been released, avoiding an accidental Fn+Esc.
@@ -33,7 +41,10 @@
 (t! direction os-right (unmod lmet right) (unmod lmet lsft right))
 
 (deflayermap (base)
-  caps @caps spc @space fn @fn-escape
+  caps @caps spc @space fn @fn-escape lalt @alt
+  ;; process-unmapped-keys skips mouse buttons. Mapping them to themselves lets
+  ;; a click resolve a pending hold, so a quick Alt+click is not a tap.
+  mlft mlft mmid mmid mrgt mrgt
   mbck @mouse-back mfwd @mouse-forward
   a @hrm-a ; @hrm-p s @hrm-r l @hrm-d f @hrm-t j @hrm-u e @nav-l i @nav-i
 )

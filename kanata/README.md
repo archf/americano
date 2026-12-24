@@ -197,6 +197,20 @@ Config comments explain behavior, timing, and edge cases:
 
 Edit → `make -C kanata check` → restart. OS layout still owns letters/accents.
 
+### Left Alt tap (Linux)
+
+- Alone, released within `linux-alt-tap-ms` (default 250 ms): sends only `Pause`,
+  Hex's dictation shortcut ([setup](../../dictation/README.md#shortcut)). Alt is
+  not sent, so app menus don't open.
+- Held longer, or with a key or mouse button pressed after it: Alt. With a
+  modifier, mouse button or NAV already held: Alt at once. A letter already held
+  doesn't count: the tap still sends `Pause`.
+- Right Alt and home-row Alt (`r`/`d`) never send `Pause`.
+- `linux.kbd` maps left/middle/right mouse buttons to themselves so a click
+  resolves a pending hold. Quick Caps+click is therefore Ctrl+click. A click
+  within `space-hold-ms` of pressing Space waits until Space resolves; pointer
+  motion does not wait.
+
 ### Home-row modifiers
 
 Names are **Americano letters**, not QWERTY keycaps. Both hands emit the same
